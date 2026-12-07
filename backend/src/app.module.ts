@@ -23,6 +23,7 @@ import { SetupModule } from './modules/setup/setup.module';
 import { CoversModule } from './modules/covers/covers.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { AnnouncementsModule } from './modules/announcements/announcements.module';
+import { ChangelogModule } from './modules/changelog/changelog.module';
 import { TicketsModule } from './modules/tickets/tickets.module';
 import { GeoVisitorMiddleware } from './common/middleware/geo-visitor.middleware';
 
@@ -41,6 +42,7 @@ import { GeoVisitorMiddleware } from './common/middleware/geo-visitor.middleware
     CoversModule,
     NotificationsModule,
     AnnouncementsModule,
+    ChangelogModule,
     TicketsModule,
     AuthModule,
     PlexModule,

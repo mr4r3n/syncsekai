@@ -8,6 +8,7 @@ import { Topbar } from '@/components/Topbar';
 import { useToast } from '@/components/ToastProvider';
 import { useSidebar } from '@/components/SidebarProvider';
 import { useI18n } from '@/i18n/I18nProvider';
+import { FailureInbox } from './_components/FailureInbox';
 import {
   AlertTriangle,
   RefreshCw,
@@ -22,6 +23,7 @@ import {
   Info,
   ShieldAlert,
 } from 'lucide-react';
+import { SkeletonStatus, SkeletonTable } from '@/components/Skeletons';
 
 interface FailedScrobbleItem {
   id: string;
@@ -59,6 +61,7 @@ export default function AdminFailedScrobblesPage() {
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [view, setView] = useState<'problems' | 'log'>('problems');
 
   useEffect(() => {
     loadData(1, true);
@@ -216,6 +219,25 @@ export default function AdminFailedScrobblesPage() {
       </div>
 
       <main id="main-content" tabIndex={-1} className="w-full px-4 sm:px-6 md:px-8 py-8 space-y-6 min-w-0 outline-none">
+        <div className="inline-flex items-center gap-2 text-xs font-semibold" role="tablist">
+          {(['problems', 'log'] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={view === k}
+              onClick={() => setView(k)}
+              className={`px-4 py-2 rounded-[6px] border border-[var(--border-subtle)] cursor-pointer transition-colors ${view === k ? 'bg-[var(--nav-active-bg)] text-[var(--nav-active-text)]' : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]'}`}
+            >
+              {k === 'problems' ? t('admin.inboxTabProblems') : t('admin.inboxTabLog')}
+            </button>
+          ))}
+        </div>
+
+        {view === 'problems' ? (
+          <FailureInbox />
+        ) : (
+        <>
         {/* Banner Explicativo de Contexto */}
           <div className="p-4 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--text-secondary)] flex items-start gap-3 shadow-sm">
             <Info className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" aria-hidden="true" />
@@ -227,14 +249,9 @@ export default function AdminFailedScrobblesPage() {
 
           {/* Listado Principal */}
           {loading ? (
-            <div
-              role="status"
-              aria-live="polite"
-              className="py-16 flex flex-col items-center justify-center gap-3 text-[var(--text-muted)] font-mono text-xs border border-[var(--border-subtle)] rounded-[8px] bg-[var(--glass-bg)]"
-            >
-              <RefreshCw className="w-6 h-6 animate-spin text-[var(--accent-text)]" aria-hidden="true" />
-              <span>{t('admin.loadingFailures')}</span>
-            </div>
+            <SkeletonStatus label={t('admin.loadingFailures')} className="glass-card overflow-x-auto border border-[var(--glass-border)] rounded-[8px]">
+              <SkeletonTable cols={6} rows={5} />
+            </SkeletonStatus>
           ) : items.length === 0 ? (
             <div className="py-16 flex flex-col items-center justify-center gap-3 text-center border border-[var(--border-subtle)] rounded-[8px] bg-[var(--glass-bg)] p-6">
               <div className="w-12 h-12 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center">
@@ -384,6 +401,8 @@ export default function AdminFailedScrobblesPage() {
               </div>
             </div>
           )}
+        </>
+        )}
         </main>
     </div>
   );

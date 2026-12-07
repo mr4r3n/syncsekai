@@ -15,6 +15,9 @@ interface MappingsListSectionProps {
   handleOpenEditModal: (item: any) => void;
   handleToggleGlobal: (id: string) => Promise<void>;
   handleUnlink: (item: any) => void;
+  /** Pending inbox: rows get a checkbox when this is passed. */
+  selectedIds?: Set<string>;
+  onToggleSelect?: (id: string) => void;
   t: (key: string, params?: any) => string;
 }
 
@@ -30,6 +33,8 @@ export function MappingsListSection({
   handleOpenEditModal,
   handleToggleGlobal,
   handleUnlink,
+  selectedIds,
+  onToggleSelect,
   t,
 }: MappingsListSectionProps) {
   return (
@@ -78,6 +83,8 @@ export function MappingsListSection({
                 onOpen={() => setActiveMappingSheetItem(item)}
                 openLabel={t('mappings.openMappingOptions')}
                 tone={isApproved ? 'default' : 'danger'}
+                selected={selectedIds?.has(item.id)}
+                onSelect={onToggleSelect && !isApproved ? () => onToggleSelect(item.id) : undefined}
                 media={
                   item.coverImage ? (
                     <img
@@ -86,9 +93,7 @@ export function MappingsListSection({
                       loading="lazy"
                       onError={(e) => {
                         e.currentTarget.onerror = null;
-                        e.currentTarget.src = item.anilistMediaId
-                          ? `https://img.anili.st/media/${item.anilistMediaId}`
-                          : 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/default.jpg';
+                        e.currentTarget.src = 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/default.jpg';
                       }}
                       className="w-9 h-12 rounded-[var(--radius-sm)] object-cover border border-[var(--border-subtle)] bg-[var(--bg-app)]"
                     />
@@ -106,6 +111,16 @@ export function MappingsListSection({
                     </span>
                   ) : item.isManual ? (
                     <span className="badge-pill shrink-0">{t('mappings.manual')}</span>
+                  ) : item.source === 'AUTO' ? (
+                    <span
+                      className="badge-pill shrink-0"
+                      title={t('mappings.autoHint', {
+                        date: new Date(item.createdAt).toLocaleDateString(),
+                        score: Math.round((item.confidenceScore ?? 0) * 100),
+                      })}
+                    >
+                      {t('mappings.auto')}
+                    </span>
                   ) : item.source === 'COMMUNITY' ? (
                     <span className="badge-status-success shrink-0" title={t('mappings.communityHint')}>
                       {t('mappings.community')}
@@ -114,11 +129,17 @@ export function MappingsListSection({
                 }
                 meta={[
                   `${t('mappings.seasonPrefix')}${item.plexSeason || 1}`,
+                  item.episodeStart > 1 || item.episodeEnd
+                    ? item.episodeEnd
+                      ? t('mappings.episodeRangeClosed', { from: item.episodeStart, to: item.episodeEnd })
+                      : t('mappings.episodeRangeOpen', { from: item.episodeStart })
+                    : null,
                   <span key="al" className="text-[var(--brand-anilist)] font-semibold">
                     AniList #{item.anilistMediaId}
                   </span>,
                   item.malMediaId ? `MAL #${item.malMediaId}` : null,
-                  item.matchScore ? `${Math.round(item.matchScore * 100)}%` : null,
+                  !item.isManual && item.confidenceScore != null ? `${Math.round(item.confidenceScore * 100)}%` : null,
+                  !item.isManual && item.createdAt ? new Date(item.createdAt).toLocaleDateString() : null,
                 ]}
                 status={
                   // Pill, not button: previously shared height, border, and

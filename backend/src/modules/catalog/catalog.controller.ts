@@ -110,12 +110,6 @@ export class CatalogController {
   }
 
   @UseGuards(JwtAuthGuard)
-  @Get('stats')
-  async getUserStats(@CurrentUser() user: any) {
-    return this.userLibraryService.getUserStats(user.id);
-  }
-
-  @UseGuards(JwtAuthGuard)
   @Post('favorites/toggle')
   async toggleFavorite(
     @CurrentUser() user: any,

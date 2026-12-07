@@ -22,6 +22,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { CustomSelect } from '@/components/CustomSelect';
 import { Switch } from '@/components/Switch';
+import { Bone, SkeletonCard, SkeletonField, SkeletonStatus, SkeletonToggleRow } from '@/components/Skeletons';
 
 export default function RulesSettingsPage() {
   const router = useRouter();
@@ -207,10 +208,38 @@ export default function RulesSettingsPage() {
       {/* CONTENIDO PRINCIPAL EN DOS COLUMNAS BALANCEADAS */}
       <main className="w-full px-4 sm:px-6 md:px-8 py-8 space-y-8 min-w-0">
         {loading ? (
-          <div className="py-32 flex flex-col items-center justify-center gap-3">
-            <Loader2 className="w-8 h-8 animate-spin text-[var(--accent-text)]" />
-            <span className="text-xs font-mono text-[var(--text-muted)]">{t('rules.loadingRules')}</span>
-          </div>
+          <SkeletonStatus label={t('rules.loadingRules')} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Threshold slider, three switches and the preferred tracker; simulator and notes on the right. */}
+            <SkeletonCard className="p-6 sm:p-7 space-y-6 lg:col-span-7">
+              <div className="space-y-5 pt-1">
+                <div className="p-4 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-3">
+                  <div className="flex justify-between">
+                    <Bone className="h-3 w-40" />
+                    <Bone className="h-5 w-12" />
+                  </div>
+                  <Bone className="h-2 w-full" />
+                  <Bone className="h-3 w-1/2" />
+                </div>
+                <SkeletonToggleRow />
+                <SkeletonToggleRow />
+                <SkeletonToggleRow />
+                <SkeletonField />
+              </div>
+            </SkeletonCard>
+            <div className="lg:col-span-5 space-y-6">
+              <SkeletonCard className="p-6 space-y-4">
+                <Bone className="h-10 w-full" />
+                <div className="p-4 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5">
+                  <Bone className="h-3 w-full" />
+                  <Bone className="h-3 w-3/4" />
+                </div>
+              </SkeletonCard>
+              <SkeletonCard className="p-6 space-y-3">
+                <Bone className="h-3 w-full" />
+                <Bone className="h-3 w-4/5" />
+              </SkeletonCard>
+            </div>
+          </SkeletonStatus>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* LEFT COLUMN: PARAMETERS AND FORM (7 COLS) */}

@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ToastProvider';
 import { useI18n } from '@/i18n/I18nProvider';
+import { maskWebhookUrl } from '@/lib/maskSecret';
+import { RevealToggle } from '@/components/RevealToggle';
 import {
   BookOpen,
   KeyRound,
@@ -51,6 +53,7 @@ export function JellyfinConnectionCard({
   const { showToast } = useToast();
   const { t } = useI18n();
   const [copiedJellyfinWebhook, setCopiedJellyfinWebhook] = useState(false);
+  const [webhookRevealed, setWebhookRevealed] = useState(false);
 
   const handleDisconnectJellyfin = async () => {
     if (!confirm(t('connections.confirmDisconnectJellyfin'))) return;
@@ -311,9 +314,10 @@ export function JellyfinConnectionCard({
             <div className="flex items-center gap-2">
               <input
                 readOnly
-                value={getDisplayJellyfinWebhookUrl()}
-                className="flex-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[6px] px-3 py-2 text-xs font-mono text-[var(--text-primary)] outline-none select-all"
+                value={webhookRevealed ? getDisplayJellyfinWebhookUrl() : maskWebhookUrl(getDisplayJellyfinWebhookUrl())}
+                className="flex-1 min-w-0 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[6px] px-3 py-2 text-xs font-mono text-[var(--text-primary)] outline-none select-all"
               />
+              <RevealToggle revealed={webhookRevealed} onToggle={() => setWebhookRevealed((v) => !v)} />
               <button
                 onClick={copyJellyfinWebhookUrl}
                 className="btn-secondary"

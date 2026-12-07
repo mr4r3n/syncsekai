@@ -10,7 +10,6 @@ import { useSidebar } from '@/components/SidebarProvider';
 import { useI18n } from '@/i18n/I18nProvider';
 import {
   Shield,
-  Loader2,
 } from 'lucide-react';
 import { PasswordCard } from './_components/PasswordCard';
 import { TwoFactorCard } from './_components/TwoFactorCard';
@@ -21,6 +20,7 @@ import { DangerZoneSection } from './_components/DangerZoneSection';
 import { AccountDeletionModal } from './_components/AccountDeletionModal';
 import { BackupCodesModal } from './_components/BackupCodesModal';
 import { useRouter } from 'next/navigation';
+import { Bone, SkeletonCard, SkeletonField, SkeletonListRow, SkeletonStatus } from '@/components/Skeletons';
 
 
 
@@ -569,10 +569,42 @@ export default function SecuritySettingsPage() {
       {/* CONTENIDO PRINCIPAL */}
       <main className="w-full px-4 sm:px-6 md:px-8 py-8 space-y-8 min-w-0">
         {loading ? (
-          <div className="py-32 flex flex-col items-center justify-center gap-3">
-            <Loader2 className="w-8 h-8 animate-spin text-[var(--accent-text)]" />
-            <span className="text-xs font-mono text-[var(--text-muted)]">{t('security.loadingProfile')}</span>
-          </div>
+          <SkeletonStatus label={t('security.loadingProfile')} className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            {/* Password and 2FA on the left, linked accounts and recovery codes on the right, sessions below. */}
+            <div className="xl:col-span-7 space-y-6">
+              <SkeletonCard>
+                <SkeletonField />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <SkeletonField />
+                  <SkeletonField />
+                </div>
+              </SkeletonCard>
+              <SkeletonCard>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <Bone className="h-24 w-full" />
+                  <Bone className="h-24 w-full" />
+                </div>
+              </SkeletonCard>
+            </div>
+            <div className="xl:col-span-5 space-y-6">
+              <SkeletonCard className="p-6 space-y-4">
+                <SkeletonListRow />
+                <SkeletonListRow />
+              </SkeletonCard>
+              <SkeletonCard>
+                <Bone className="h-9 w-40" />
+              </SkeletonCard>
+            </div>
+            <SkeletonCard className="col-span-full p-6 sm:p-7 space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                {Array.from({ length: 3 }, (_, i) => (
+                  <div key={i} className="p-4 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+                    <SkeletonListRow className="" />
+                  </div>
+                ))}
+              </div>
+            </SkeletonCard>
+          </SkeletonStatus>
         ) : (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
             {/* LEFT COLUMN: PASSWORD & 2FA (7 COLS) */}
@@ -612,23 +644,22 @@ export default function SecuritySettingsPage() {
                 userProfile={userProfile}
                 t={t}
               />
-
-              <BackupCodesCard
-                backupStatus={backupStatus}
-                handleStartGenerateBackup={handleStartGenerateBackup}
-                generatingBackup={generatingBackup}
-                loadingBackupStatus={loadingBackupStatus}
-                t={t}
-              />
             </div>
 
-            {/* COLUMNA DERECHA: CUENTAS SOCIALES (5 COLS) */}
+            {/* RIGHT COLUMN: SOCIAL ACCOUNTS & RECOVERY CODES (5 COLS) */}
             <div className="xl:col-span-5 space-y-6">
               <SocialAccountsCard
                 userProfile={userProfile}
                 handleUnlinkSocial={handleUnlinkSocial}
                 unlinkingSocial={unlinkingSocial}
                 handleLinkSocial={handleLinkSocial}
+                t={t}
+              />
+              <BackupCodesCard
+                backupStatus={backupStatus}
+                handleStartGenerateBackup={handleStartGenerateBackup}
+                generatingBackup={generatingBackup}
+                loadingBackupStatus={loadingBackupStatus}
                 t={t}
               />
             </div>

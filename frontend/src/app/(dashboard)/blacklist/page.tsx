@@ -19,6 +19,7 @@ import {
   Save,
 } from 'lucide-react';
 import { CustomSelect } from '@/components/CustomSelect';
+import { Bone, SkeletonCard, SkeletonField, SkeletonListRow, SkeletonStatus } from '@/components/Skeletons';
 
 const AVAILABLE_GENRES = [
   { id: 'Hentai', label: 'Hentai / Adult', isNsfw: true },
@@ -199,10 +200,42 @@ export default function BlacklistPage() {
       {/* CONTENIDO PRINCIPAL EN DOS COLUMNAS BALANCEADAS */}
       <main className="w-full px-4 sm:px-6 md:px-8 py-8 space-y-8 min-w-0">
         {loading ? (
-          <div className="py-32 flex flex-col items-center justify-center gap-3">
-            <Loader2 className="w-8 h-8 animate-spin text-[var(--accent-text)]" />
-            <span className="text-xs font-mono text-[var(--text-muted)]">{t('blacklist.loadingExclusions')}</span>
-          </div>
+          <SkeletonStatus label={t('blacklist.loadingExclusions')} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Block form and blocked titles on the left; genre chips and notes on the right. */}
+            <div className="lg:col-span-7 space-y-6">
+              <SkeletonCard className="p-6 sm:p-7 space-y-5">
+                <SkeletonField />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                  <SkeletonField />
+                  <Bone className="h-10 w-full" />
+                </div>
+              </SkeletonCard>
+              <div className="glass-card p-6 space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <Bone className="h-4 w-32" />
+                  <Bone className="h-9 w-40" />
+                </div>
+                <div className="divide-y divide-[var(--border-subtle)]">
+                  {Array.from({ length: 4 }, (_, i) => (
+                    <SkeletonListRow key={i} thumb="" />
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="lg:col-span-5 space-y-6">
+              <SkeletonCard className="p-6 sm:p-7 space-y-5">
+                <div className="flex flex-wrap gap-2 pt-2">
+                  {['w-20', 'w-16', 'w-24', 'w-14', 'w-20', 'w-24', 'w-16', 'w-20'].map((w, i) => (
+                    <Bone key={i} className={`h-8 rounded-full ${w}`} />
+                  ))}
+                </div>
+              </SkeletonCard>
+              <div className="glass-card p-6 space-y-3">
+                <Bone className="h-3 w-full" />
+                <Bone className="h-3 w-4/5" />
+              </div>
+            </div>
+          </SkeletonStatus>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* COLUMNA IZQUIERDA: BLOQUEO MANUAL & TABLA (7 COLS) */}

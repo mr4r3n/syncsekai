@@ -5,6 +5,7 @@ import { Users, Globe, EyeOff, Eye, Bell, Save, Loader2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useI18n } from '@/i18n/I18nProvider';
 import { useToast } from '@/components/ToastProvider';
+import { SkeletonListRow, SkeletonStatus } from '@/components/Skeletons';
 
 type Config = { minVotes: number; voterMinAgeDays: number; voterMinActiveDays: number };
 type Consensus = {
@@ -124,9 +125,11 @@ export function CommunityConsensusSection({ onGlobalChanged }: { onGlobalChanged
       )}
 
       {loading ? (
-        <div className="py-8 flex justify-center">
-          <Loader2 className="w-5 h-5 animate-spin text-[var(--accent-text)]" />
-        </div>
+        <SkeletonStatus className="divide-y divide-[var(--border-subtle)]">
+          {Array.from({ length: 3 }, (_, i) => (
+            <SkeletonListRow key={i} thumb="" />
+          ))}
+        </SkeletonStatus>
       ) : list.length === 0 ? (
         <p className="text-xs text-[var(--text-muted)] py-4 text-center">{t('admin.communityEmpty')}</p>
       ) : (

@@ -4,6 +4,8 @@ import { EncryptionService } from '../../common/crypto/encryption.service';
 import { ConfigService } from '@nestjs/config';
 import { AnimeProvider } from '@prisma/client';
 import axios from 'axios';
+import type { ProgressMode } from '../../common/tracker-progress-mode';
+import { flagReauthIfRejected, clearReauthNotice } from '../../common/http/tracker-reauth';
 import { readStoredSetting } from '../../common/crypto/stored-setting';
 import { apiLatency } from '../../common/http/tracker-gate';
 
@@ -218,10 +220,12 @@ export class KitsuService {
         encryptedAccessToken,
         encryptedRefreshToken,
         tokenExpiresAt,
+        reauthRequiredAt: null,
         isConnected: true,
         lastCheckedAt: new Date(),
       },
     });
+    await clearReauthNotice(this.prisma, userId, AnimeProvider.KITSU);
 
     this.logger.log(`Kitsu connected for user ${userId} (@${profile.username})`);
     return {
@@ -284,19 +288,29 @@ export class KitsuService {
 
   private async fetchSearch(cleanQuery: string, limit: number, cacheKey: string): Promise<any[]> {
     try {
+      // With Kitsu's own mappings, so a result found here carries its real AniList and MyAnimeList ids.
       const res = await axios.get(
-        `${this.baseUrl}/anime?filter[text]=${encodeURIComponent(cleanQuery)}&page[limit]=${limit}`,
+        `${this.baseUrl}/anime?filter[text]=${encodeURIComponent(cleanQuery)}&page[limit]=${limit}&include=mappings&fields[mappings]=externalSite,externalId`,
         {
           headers: this.getHeaders(),
           timeout: 8000,
         },
       );
 
+      const externalIds = new Map<string, { site: string; id: number }>(
+        (res.data?.included || [])
+          .filter((i: any) => i.type === 'mappings')
+          .map((i: any) => [String(i.id), { site: i.attributes?.externalSite, id: Number(i.attributes?.externalId) }]),
+      );
       const items = (res.data?.data || []).map((item: any) => {
         const attr = item.attributes || {};
+        const linked = (item.relationships?.mappings?.data || []).map((m: any) => externalIds.get(String(m.id))).filter(Boolean);
+        const external = (site: string) => linked.find((m: any) => m.site === site && m.id > 0)?.id ?? null;
         return {
           id: Number(item.id),
           kitsuId: Number(item.id),
+          anilistId: external('anilist/anime') as number | null,
+          malId: external('myanimelist/anime') as number | null,
           title: attr.canonicalTitle || attr.titles?.en || attr.titles?.en_jp || cleanQuery,
           romajiTitle: attr.titles?.en_jp || attr.canonicalTitle,
           englishTitle: attr.titles?.en || undefined,
@@ -362,6 +376,11 @@ export class KitsuService {
    * "current" with the last episode is saved as "completed": Kitsu keeps the status
    * it is given, so finished shows stayed in Watching. Only the exact last episode
    * counts (see MalService.updateProgress).
+   *
+   * ponytail: a completed anime only triggers a rewatch when starting from episode 1
+   * (or episode 1 of a single-episode movie). Watching a loose episode (e.g. episode 3
+   * of 12) on a completed anime must neither lower the saved progress nor change the
+   * status back to Watching/Rewatching.
    */
   async updateProgress(
     userId: string,
@@ -370,6 +389,7 @@ export class KitsuService {
     status: 'current' | 'completed' | 'on_hold' | 'dropped' | 'planned' = 'current',
     ratingTwenty?: number,
     forceProgress: boolean = false,
+    mode: ProgressMode = 'edit',
   ): Promise<{ success: boolean; message?: string }> {
     const conn = await this.prisma.animeConnection.findUnique({
       where: {
@@ -405,47 +425,97 @@ export class KitsuService {
           .catch(() => null);
         episodeCount = Number(animeRes?.data?.data?.attributes?.episodeCount) || 0;
       }
-      const finalStatus = (progress: number) =>
-        status === 'current' && episodeCount && progress === episodeCount ? 'completed' : status;
 
       if (existingEntry) {
         // PATCH: update the existing entry
         const entryId = existingEntry.id;
         const currentProgress = existingEntry.attributes?.progress || 0;
+        const wasCompleted = existingEntry.attributes?.status === 'completed';
+        const wasReconsuming = Boolean(existingEntry.attributes?.reconsuming);
+        const previousReconsumeCount = Number(existingEntry.attributes?.reconsumeCount) || 0;
 
-        // Never move progress backwards if it is already further ahead, unless forced (e.g. a revert)
-        const newProgress = forceProgress ? episodeNumber : Math.max(currentProgress, episodeNumber);
+        let targetStatus: string = status;
+        let targetReconsuming: boolean | undefined;
+        let targetReconsumeCount: number | undefined;
+        let isRewatchStart = false;
+        let looseRatingOnly = false;
+
+        if (status === 'current' && mode !== 'revert') {
+          if (wasCompleted) {
+            if (episodeNumber === 1) {
+              isRewatchStart = true;
+              if (episodeCount === 1) {
+                targetStatus = 'completed';
+                targetReconsuming = false;
+                targetReconsumeCount = previousReconsumeCount + 1;
+              } else {
+                targetStatus = 'current';
+                targetReconsuming = true;
+              }
+            } else if (mode === 'scrobble') {
+              // ponytail: a loose episode played on a completed anime must not lower progress or change status;
+              // a rating that came with it still goes through, alone. Only a play: a list edit is saved as sent.
+              if (!(ratingTwenty !== undefined && ratingTwenty > 0)) {
+                return { success: true, message: 'Loose episode on completed anime left unchanged.' };
+              }
+              looseRatingOnly = true;
+            } else {
+              // A list edit on a completed anime is saved as before the rewatch rules existed: progress never
+              // goes backwards here, and a finished anime stays completed.
+              targetStatus = episodeCount && Math.max(currentProgress, episodeNumber) === episodeCount ? 'completed' : 'current';
+            }
+          } else if (wasReconsuming) {
+            if (episodeCount && episodeNumber === episodeCount) {
+              targetStatus = 'completed';
+              targetReconsuming = false;
+              targetReconsumeCount = previousReconsumeCount + 1;
+            } else {
+              targetStatus = 'current';
+              targetReconsuming = true;
+            }
+          } else {
+            targetStatus = episodeCount && episodeNumber === episodeCount ? 'completed' : 'current';
+          }
+        }
+
+        // Never move progress backwards if it is already further ahead, unless forced or restarting a completed anime
+        const newProgress = forceProgress || isRewatchStart ? episodeNumber : Math.max(currentProgress, episodeNumber);
+
+        const patchAttributes: Record<string, any> = looseRatingOnly ? {} : { progress: newProgress, status: targetStatus };
+        if (targetReconsuming !== undefined) {
+          patchAttributes.reconsuming = targetReconsuming;
+        }
+        if (targetReconsumeCount !== undefined) {
+          patchAttributes.reconsumeCount = targetReconsumeCount;
+        }
+        if (ratingTwenty !== undefined && ratingTwenty > 0) {
+          patchAttributes.ratingTwenty = ratingTwenty;
+        }
 
         const patchBody: any = {
           data: {
             id: entryId,
             type: 'libraryEntries',
-            attributes: {
-              progress: newProgress,
-              status: finalStatus(newProgress),
-            },
+            attributes: patchAttributes,
           },
         };
-
-        if (ratingTwenty !== undefined && ratingTwenty > 0) {
-          patchBody.data.attributes.ratingTwenty = ratingTwenty;
-        }
 
         await axios.patch(`${this.baseUrl}/library-entries/${entryId}`, patchBody, {
           headers: this.getHeaders(token),
           timeout: 8000,
         });
 
-        this.logger.log(`Kitsu: entry ${entryId} updated to ep ${newProgress} for user ${userId}`);
+        this.logger.log(`Kitsu: entry ${entryId} updated to ep ${newProgress} (${targetStatus}) for user ${userId}`);
         return { success: true, message: `Progress updated to ep ${newProgress} on Kitsu.` };
       } else {
         // POST: create a new library entry
+        const postStatus = status === 'current' && episodeCount && episodeNumber === episodeCount ? 'completed' : status;
         const postBody: any = {
           data: {
             type: 'libraryEntries',
             attributes: {
               progress: episodeNumber,
-              status: finalStatus(episodeNumber),
+              status: postStatus,
             },
             relationships: {
               anime: {
@@ -479,6 +549,7 @@ export class KitsuService {
     } catch (err: any) {
       const msg = err.response?.data?.errors?.[0]?.detail || err.message;
       this.logger.error(`Error updating progress on Kitsu: ${msg}`);
+      await flagReauthIfRejected(this.prisma, userId, AnimeProvider.KITSU, err);
       return { success: false, message: `Kitsu failure: ${msg}` };
     }
   }
@@ -525,6 +596,7 @@ export class KitsuService {
     } catch (err: any) {
       const msg = err.response?.data?.errors?.[0]?.detail || err.message;
       this.logger.error(`Error deleting the Kitsu entry: ${msg}`);
+      await flagReauthIfRejected(this.prisma, userId, AnimeProvider.KITSU, err);
       return { success: false, message: `Kitsu failure: ${msg}` };
     }
   }
@@ -699,6 +771,7 @@ export class KitsuService {
       return results;
     } catch (err: any) {
       this.logger.error(`Error querying the Kitsu library: ${err.message}`);
+      await flagReauthIfRejected(this.prisma, userId, AnimeProvider.KITSU, err);
       return [];
     }
   }

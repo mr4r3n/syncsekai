@@ -7,6 +7,7 @@ import { BrandIcon } from '@/components/BrandIcon';
 import { useToast } from '@/components/ToastProvider';
 import { useI18n } from '@/i18n/I18nProvider';
 import { api, type SiteLink, type RedSocial } from '@/lib/api';
+import { Bone, SkeletonCard, SkeletonStatus } from '@/components/Skeletons';
 import {
   Plus,
   Trash2,
@@ -407,12 +408,19 @@ export function FooterLinksPanel() {
       />
 
       {loading ? (
-        <div className="glass-card p-8 flex items-center justify-center gap-2 xl:col-span-2">
-          <Loader2 className="w-4 h-4 animate-spin text-[var(--text-muted)]" aria-hidden="true" />
-          <span className="text-xs font-mono text-[var(--text-muted)]">
-            {t('adminLinks.loading')}
-          </span>
-        </div>
+        <SkeletonStatus label={t('adminLinks.loading')} className="contents">
+          {/* Social networks and recommended sites: a card each with a few link rows. */}
+          {[0, 1].map((c) => (
+            <SkeletonCard key={c} icon={false} className="p-5 space-y-4">
+              {Array.from({ length: 3 }, (_, i) => (
+                <div key={i} className="flex gap-2">
+                  <Bone className="h-10 w-28 shrink-0" />
+                  <Bone className="h-10 flex-1" />
+                </div>
+              ))}
+            </SkeletonCard>
+          ))}
+        </SkeletonStatus>
       ) : (
         <>
           {/* ============================ REDES ============================ */}

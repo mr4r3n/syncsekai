@@ -39,6 +39,18 @@ export function describeNotification(n: any, t: Translator, esAdmin: boolean): D
     };
   }
 
+  // A tracker rejected the saved login: the user has to link the account again (the same warning
+  // paints the red dot on "Connections").
+  if (n.type === 'RECONNECT_REQUIRED') {
+    const service = m.provider === 'MAL' ? 'MyAnimeList' : m.provider === 'KITSU' ? 'Kitsu' : 'AniList';
+    return {
+      icon: 'alert',
+      title: t('notif.reconnectTitle', { service }),
+      message: t('notif.reconnectMessage', { service }),
+      action: { label: t('notif.reconnectAction'), href: '/connections' },
+    };
+  }
+
   if (n.type === 'COMMUNITY_SUGGESTION') {
     const season = Number(m.plexSeason) > 1 ? ` (${t('notif.season', { n: m.plexSeason })})` : '';
     return {
@@ -50,6 +62,16 @@ export function describeNotification(n: any, t: Translator, esAdmin: boolean): D
         href: `/mappings?filter=${encodeURIComponent(m.plexTitle || '')}`,
       },
       acceptMappingId: m.mappingId,
+    };
+  }
+
+  // A deploy: opens the changelog at that version.
+  if (n.type === 'RELEASE') {
+    return {
+      icon: 'info',
+      title: t('notif.releaseTitle', { version: m.version || '' }),
+      message: t('notif.releaseMessage', { n: Number(m.changes) || 0 }),
+      action: { label: t('notif.releaseAction'), href: `/changelog#v${m.version || ''}` },
     };
   }
 

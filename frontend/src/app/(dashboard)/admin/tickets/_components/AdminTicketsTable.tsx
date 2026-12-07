@@ -1,9 +1,10 @@
 import React from 'react';
-import { Loader2, CheckCircle2, User, ChevronRight } from 'lucide-react';
+import { CheckCircle2, User, ChevronRight } from 'lucide-react';
 import { useI18n } from '@/i18n/I18nProvider';
 import { AdminTicketItem } from './types';
 import { CATEGORY_LABELS, PRIORITY_STYLES, STATUS_STYLES } from './constants';
 import { useNow } from '@/lib/useNow';
+import { SkeletonStatus, SkeletonTable } from '@/components/Skeletons';
 
 interface AdminTicketsTableProps {
   loading: boolean;
@@ -42,10 +43,9 @@ export function AdminTicketsTable({
   return (
     <>
       {loading ? (
-        <div className="p-16 flex flex-col items-center justify-center gap-3 border border-[var(--border-subtle)] rounded-[8px] bg-[var(--bg-surface)]">
-          <Loader2 className="w-8 h-8 animate-spin text-[#FF634A]" />
-          <p className="text-xs font-mono text-[var(--text-muted)]">{t('tickets.loadingTickets')}</p>
-        </div>
+        <SkeletonStatus label={t('tickets.loadingTickets')} className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-x-auto">
+          <SkeletonTable cols={7} rows={5} />
+        </SkeletonStatus>
       ) : tickets.length === 0 ? (
         <div className="p-12 text-center border border-dashed border-[var(--border-subtle)] rounded-[8px] bg-[var(--bg-surface)] space-y-2">
           <CheckCircle2 className="w-10 h-10 mx-auto text-emerald-400/80" />
@@ -57,7 +57,7 @@ export function AdminTicketsTable({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)] font-mono uppercase text-[11px]">
+                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)] font-mono uppercase text-[11px] whitespace-nowrap">
                   <th scope="col" className="py-3 px-4"># Ticket</th>
                   <th scope="col" className="py-3 px-4">{t('admin.user')}</th>
                   <th scope="col" className="py-3 px-4">{t('admin.subjectAndCategory')}</th>

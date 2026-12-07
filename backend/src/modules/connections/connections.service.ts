@@ -70,11 +70,11 @@ export class ConnectionsService {
     const isMalConnected = !!malConn?.isConnected;
     const isKitsuConnected = !!kitsuConn?.isConnected;
 
-    // Detect whether a connection is legacy and needs reconnecting
-    // to sync the remote id or a renewed token (the avatar is optional for the services)
-    const anilistNeedsReauth = isAnilistConnected && (!anilistConn?.remoteUserId?.trim() || !anilistConn?.encryptedAccessToken);
-    const malNeedsReauth = isMalConnected && (!malConn?.remoteUserId?.trim() || !malConn?.encryptedAccessToken);
-    const kitsuNeedsReauth = isKitsuConnected && (!kitsuConn?.remoteUserId?.trim() || !kitsuConn?.encryptedAccessToken);
+    // Detect whether a connection needs reconnecting: a legacy one (no remote id or token), or one
+    // whose token the tracker rejected (reauthRequiredAt, set by common/http/tracker-reauth.ts).
+    const anilistNeedsReauth = isAnilistConnected && (!anilistConn?.remoteUserId?.trim() || !anilistConn?.encryptedAccessToken || !!anilistConn?.reauthRequiredAt);
+    const malNeedsReauth = isMalConnected && (!malConn?.remoteUserId?.trim() || !malConn?.encryptedAccessToken || !!malConn?.reauthRequiredAt);
+    const kitsuNeedsReauth = isKitsuConnected && (!kitsuConn?.remoteUserId?.trim() || !kitsuConn?.encryptedAccessToken || !!kitsuConn?.reauthRequiredAt);
     const plexNeedsReauth = isPlexConnected && (!user.plexConnection?.serverUrl || !user.plexConnection?.encryptedAuthToken);
     const jellyfinNeedsReauth = isJellyfinConnected && (!user.jellyfinConnection?.serverUrl || !user.jellyfinConnection?.encryptedApiKey);
     const embyNeedsReauth = isEmbyConnected && (!user.embyConnection?.serverUrl || !user.embyConnection?.encryptedApiKey);
@@ -88,6 +88,12 @@ export class ConnectionsService {
     if (embyNeedsReauth) servicesNeedingReauth.push('Emby');
 
     const reconnectionRequiredCount = servicesNeedingReauth.length;
+    // The ones among them whose tracker rejected the saved login (the banner words these differently
+    // from a connection made by an older version).
+    const servicesWithRejectedLogin: string[] = [];
+    if (anilistConn?.reauthRequiredAt) servicesWithRejectedLogin.push('AniList');
+    if (malConn?.reauthRequiredAt) servicesWithRejectedLogin.push('MyAnimeList');
+    if (kitsuConn?.reauthRequiredAt) servicesWithRejectedLogin.push('Kitsu');
 
     return {
       user: {
@@ -100,6 +106,7 @@ export class ConnectionsService {
       webhookToken: webhookInfo.webhookToken,
       reconnectionRequiredCount,
       servicesNeedingReauth,
+      servicesWithRejectedLogin,
       plex: {
         connected: isPlexConnected,
         isConnected: isPlexConnected,

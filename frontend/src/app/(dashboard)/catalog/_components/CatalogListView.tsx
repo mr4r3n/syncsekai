@@ -2,6 +2,7 @@
 
 import { useI18n } from '@/i18n/I18nProvider';
 import { ListRow, ListRows, ListRowsHeader } from '@/components/ListRow';
+import { CatalogWarningBadge, pickTitle, useTitleLanguage } from './catalogDisplay';
 
 /*
  * Column distribution in list view.
@@ -27,6 +28,7 @@ export function CatalogListView({
   getSeasonNumber,
 }: CatalogListViewProps) {
   const { t } = useI18n();
+  const [titleLanguage] = useTitleLanguage();
 
   /* Same row as history and other lists. Content inside changes,
      not structure: keeping catalog from becoming another
@@ -77,7 +79,8 @@ export function CatalogListView({
                   className="w-9 h-12 rounded-[var(--radius-sm)] object-cover border border-[var(--border-subtle)] bg-[var(--bg-app)]"
                 />
               }
-              title={anime.title}
+              title={pickTitle(anime, titleLanguage)}
+              badge={<CatalogWarningBadge anime={anime} t={t} />}
               // List has plenty of space on desktop
               // and was displaying less than grid view:
               // two items and a 1500 px void. These are

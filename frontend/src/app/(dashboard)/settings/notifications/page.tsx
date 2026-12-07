@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { NotificationHistory } from '@/components/NotificationHistory';
+import { Bone, SkeletonCard, SkeletonStatus, SkeletonToggleRow } from '@/components/Skeletons';
 
 export default function NotificationsSettingsPage() {
   const router = useRouter();
@@ -175,10 +176,28 @@ export default function NotificationsSettingsPage() {
       {/* CONTENIDO PRINCIPAL EN DOS COLUMNAS */}
       <main className="w-full px-4 sm:px-6 md:px-8 py-8 space-y-8 min-w-0">
         {loading ? (
-          <div className="py-32 flex flex-col items-center justify-center gap-3">
-            <Loader2 className="w-8 h-8 animate-spin text-[var(--accent-text)]" />
-            <span className="text-xs font-mono text-[var(--text-muted)]">{t('notifications.loadingPreferences')}</span>
-          </div>
+          <SkeletonStatus label={t('notifications.loadingPreferences')} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Channels with their switches on the left, help cards on the right. */}
+            <SkeletonCard className="p-6 sm:p-7 space-y-6 lg:col-span-7">
+              <div className="space-y-4 pt-1">
+                <SkeletonToggleRow />
+                <SkeletonToggleRow />
+                <SkeletonToggleRow />
+                <Bone className="h-9 w-36 ml-auto" />
+              </div>
+            </SkeletonCard>
+            <div className="lg:col-span-5 space-y-6">
+              {[4, 3].map((lines, c) => (
+                <SkeletonCard key={c} className="p-6 space-y-4">
+                  <div className="space-y-2.5">
+                    {Array.from({ length: lines }, (_, i) => (
+                      <Bone key={i} className={`h-3 ${i % 2 ? 'w-4/5' : 'w-full'}`} />
+                    ))}
+                  </div>
+                </SkeletonCard>
+              ))}
+            </div>
+          </SkeletonStatus>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* LEFT COLUMN: CHANNEL CONFIGURATION (7 COLS) */}

@@ -21,6 +21,7 @@ export function anilistCoverUrl(anilistId: number, title?: string | null): strin
 export class CoversService {
   private readonly logger = new Logger(CoversService.name);
   private readonly coversDir = path.join(process.cwd(), 'uploads', 'covers');
+  private readonly bannersDir = path.join(process.cwd(), 'uploads', 'banners');
   private memoryMap = new Map<string, string>(); // key -> relative web URL
   /**
    * The same anime arrives with up to four keys (al_, mal_, kitsu_, title_)
@@ -186,54 +187,9 @@ export class CoversService {
 
     const downloadPromise = (async () => {
       try {
-        const res = await axios.get(remoteUrl, {
-          responseType: 'arraybuffer',
-          timeout: 10000,
-          maxRedirects: 2,
-          // A redirect must stay on an allowed CDN, or the allowlist above is moot.
-          beforeRedirect: (options: Record<string, any>) => {
-            if (!this.isAllowedCoverUrl(`${options.protocol}//${options.hostname}${options.path || ''}`)) {
-              throw new Error('Cover redirect outside the allowed CDNs.');
-            }
-          },
-          maxContentLength: 5 * 1024 * 1024,
-          maxBodyLength: 5 * 1024 * 1024,
-          headers: {
-            'User-Agent': 'SyncSekai/1.0',
-          },
-        });
-
-        const rawBuffer = Buffer.from(res.data);
-        const contentType = String(res.headers['content-type'] || '').toLowerCase();
-        if (!contentType.startsWith('image/') || rawBuffer.length > 5 * 1024 * 1024) {
-          return null;
-        }
-        let finalBuffer = rawBuffer;
-        let ext = '.webp';
-
-        // Header check: the Content-Type is declared by the remote server, so it is
-        // not enough to know this is an image.
-        if (!detectImageType(rawBuffer)) {
-          this.logger.warn(
-            `Cover from ${remoteUrl} discarded: the bytes are not JPEG, PNG or WebP.`,
-          );
-          return null;
-        }
-
-        try {
-          finalBuffer = await sharp(rawBuffer, { limitInputPixels: 25_000_000 })
-            .webp({ quality: 92, effort: 4 })
-            .toBuffer();
-          ext = '.webp';
-        } catch (err: any) {
-          // If it cannot be re-encoded, it is discarded: no bytes are stored that no
-          // decoder has validated.
-          this.logger.warn(
-            `Cover from ${remoteUrl} discarded: sharp could not re-encode it (${err.message}).`,
-          );
-          return null;
-        }
-
+        const finalBuffer = await this.fetchImageAsWebp(remoteUrl);
+        if (!finalBuffer) return null;
+        const ext = '.webp';
         const targetPath = path.join(this.coversDir, `${cleaned}${ext}`);
         await fs.promises.writeFile(targetPath, finalBuffer);
 
@@ -252,6 +208,74 @@ export class CoversService {
 
     this.inFlightDownloads.set(cleaned, downloadPromise);
     return downloadPromise;
+  }
+
+  /**
+   * Downloads an image from an allowed CDN and re-encodes it to WebP; null if the source,
+   * the headers or the bytes are not an image (only bytes a decoder validated are stored).
+   */
+  private async fetchImageAsWebp(remoteUrl: string): Promise<Buffer | null> {
+    const res = await axios.get(remoteUrl, {
+      responseType: 'arraybuffer',
+      timeout: 10000,
+      maxRedirects: 2,
+      // A redirect must stay on an allowed CDN, or the allowlist is moot.
+      beforeRedirect: (options: Record<string, any>) => {
+        if (!this.isAllowedCoverUrl(`${options.protocol}//${options.hostname}${options.path || ''}`)) {
+          throw new Error('Cover redirect outside the allowed CDNs.');
+        }
+      },
+      maxContentLength: 5 * 1024 * 1024,
+      maxBodyLength: 5 * 1024 * 1024,
+      headers: { 'User-Agent': 'SyncSekai/1.0' },
+    });
+    const rawBuffer = Buffer.from(res.data);
+    const contentType = String(res.headers['content-type'] || '').toLowerCase();
+    if (!contentType.startsWith('image/') || rawBuffer.length > 5 * 1024 * 1024) return null;
+    // The Content-Type is declared by the remote server: check the bytes too.
+    if (!detectImageType(rawBuffer)) {
+      this.logger.warn(`Image from ${remoteUrl} discarded: the bytes are not JPEG, PNG or WebP.`);
+      return null;
+    }
+    try {
+      return await sharp(rawBuffer, { limitInputPixels: 25_000_000 }).webp({ quality: 92, effort: 4 }).toBuffer();
+    } catch (err: any) {
+      this.logger.warn(`Image from ${remoteUrl} discarded: sharp could not re-encode it (${err.message}).`);
+      return null;
+    }
+  }
+
+  /** The AniList banner saved on disk, if any. */
+  getBannerPath(anilistId: number): string | null {
+    const p = path.join(this.bannersDir, `banner_${anilistId}.webp`);
+    return fs.existsSync(p) ? p : null;
+  }
+
+  /** Saves an anime's AniList banner on disk (once; concurrent requests share the download). */
+  saveBanner(anilistId: number, remoteUrl: string): Promise<string | null> {
+    const existing = this.getBannerPath(anilistId);
+    if (existing) return Promise.resolve(existing);
+    if (!this.isAllowedCoverUrl(remoteUrl) || this.inFlightDownloads.size >= 80) return Promise.resolve(null);
+    const key = `banner_${anilistId}`;
+    const inFlight = this.inFlightDownloads.get(key);
+    if (inFlight) return inFlight;
+    const download = (async () => {
+      try {
+        const buffer = await this.fetchImageAsWebp(remoteUrl);
+        if (!buffer) return null;
+        await fs.promises.mkdir(this.bannersDir, { recursive: true });
+        const target = path.join(this.bannersDir, `banner_${anilistId}.webp`);
+        await fs.promises.writeFile(target, buffer);
+        return target;
+      } catch (err: any) {
+        this.logger.warn(`Could not download the banner of AniList ${anilistId}: ${err.message}`);
+        return null;
+      } finally {
+        this.inFlightDownloads.delete(key);
+      }
+    })();
+    this.inFlightDownloads.set(key, download);
+    return download;
   }
 
   /** Background work for the trackers' queue: after 5 s the image falls back to the default cover. */

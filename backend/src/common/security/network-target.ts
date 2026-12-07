@@ -251,13 +251,18 @@ export async function validateOutboundTarget(
   const parsed = new URL(url);
   const addresses = await validateNetworkHost(parsed.hostname, policy);
   let nextAddress = 0;
+  // The answer goes out on the next tick, like dns.lookup's: Node expects it later. Answered at once, an
+  // address the host cannot reach (IPv6 without a route: ENETUNREACH, refused by the system on the spot)
+  // failed inside tls.connect, which left a destroyed socket whose error nobody listened to and ended
+  // the whole process (25 restarts in production, 19 Oct 2026; scripts/check-unreachable-media-server.ts).
   const pinnedLookup = (_hostname: string, options: any, callback: any) => {
     if (options?.all) {
-      callback(null, addresses.map((address) => ({ address, family: isIP(address) })));
+      const all = addresses.map((address) => ({ address, family: isIP(address) }));
+      process.nextTick(callback, null, all);
       return;
     }
     const address = addresses[nextAddress++ % addresses.length];
-    callback(null, address, isIP(address));
+    process.nextTick(callback, null, address, isIP(address));
   };
 
   // A Plex server on the LAN uses a self-signed certificate, so it cannot be

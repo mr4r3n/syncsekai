@@ -157,6 +157,9 @@ export class BackupRestoreService {
               googleId: u.googleId,
               discordId: u.discordId,
               githubId: u.githubId,
+              statsCardId: u.statsCardId ?? null,
+              statsCardBackground: u.statsCardBackground ?? 'anime',
+              statsCardImage: u.statsCardImage ?? null,
               passwordResetToken: u.passwordResetToken,
               passwordResetExpiresAt: u.passwordResetExpiresAt ? new Date(u.passwordResetExpiresAt) : null,
               inactivityWarnedAt: u.inactivityWarnedAt ? new Date(u.inactivityWarnedAt) : null,
@@ -186,6 +189,9 @@ export class BackupRestoreService {
               googleId: u.googleId,
               discordId: u.discordId,
               githubId: u.githubId,
+              statsCardId: u.statsCardId ?? null,
+              statsCardBackground: u.statsCardBackground ?? 'anime',
+              statsCardImage: u.statsCardImage ?? null,
               passwordResetToken: u.passwordResetToken,
               passwordResetExpiresAt: u.passwordResetExpiresAt ? new Date(u.passwordResetExpiresAt) : null,
               inactivityWarnedAt: u.inactivityWarnedAt ? new Date(u.inactivityWarnedAt) : null,
@@ -331,6 +337,7 @@ export class BackupRestoreService {
               encryptedAccessToken: a.encryptedAccessToken,
               encryptedRefreshToken: a.encryptedRefreshToken,
               tokenExpiresAt: a.tokenExpiresAt ? new Date(a.tokenExpiresAt) : null,
+              reauthRequiredAt: a.reauthRequiredAt ? new Date(a.reauthRequiredAt) : null,
               isConnected: a.isConnected ?? true,
               lastLatencyMs: a.lastLatencyMs,
               lastCheckedAt: a.lastCheckedAt ? new Date(a.lastCheckedAt) : null,
@@ -345,6 +352,7 @@ export class BackupRestoreService {
               encryptedAccessToken: a.encryptedAccessToken,
               encryptedRefreshToken: a.encryptedRefreshToken,
               tokenExpiresAt: a.tokenExpiresAt ? new Date(a.tokenExpiresAt) : null,
+              reauthRequiredAt: a.reauthRequiredAt ? new Date(a.reauthRequiredAt) : null,
               isConnected: a.isConnected ?? true,
               lastLatencyMs: a.lastLatencyMs,
               lastCheckedAt: a.lastCheckedAt ? new Date(a.lastCheckedAt) : null,
@@ -360,10 +368,11 @@ export class BackupRestoreService {
         for (const m of data.titleMappings) {
           await this.prisma.titleMapping.upsert({
             where: {
-              userId_plexTitle_plexSeason: {
+              userId_plexTitle_plexSeason_episodeStart: {
                 userId: m.userId,
                 plexTitle: m.plexTitle,
                 plexSeason: m.plexSeason ?? 1,
+                episodeStart: m.episodeStart ?? 1,
               },
             },
             update: {
@@ -377,6 +386,7 @@ export class BackupRestoreService {
               isApproved: m.isApproved ?? true,
               isManual: m.isManual ?? false,
               isGlobal: m.isGlobal ?? false,
+              episodeEnd: m.episodeEnd ?? null,
               ...(Object.values(MappingSource).includes(m.source) ? { source: m.source } : {}),
             },
             create: {
@@ -384,6 +394,8 @@ export class BackupRestoreService {
               userId: m.userId,
               plexTitle: m.plexTitle,
               plexSeason: m.plexSeason ?? 1,
+              episodeStart: m.episodeStart ?? 1,
+              episodeEnd: m.episodeEnd ?? null,
               anilistMediaId: m.anilistMediaId,
               anilistTitle: m.anilistTitle,
               malMediaId: m.malMediaId,
@@ -426,6 +438,23 @@ export class BackupRestoreService {
               coverUrl: f.coverUrl || f.coverImage || null,
               genres: f.genres ?? [],
               createdAt: f.createdAt ? new Date(f.createdAt) : new Date(),
+            },
+          });
+          restoredCount++;
+        }
+      }
+
+      // 7.2 Restore changelog likes/dislikes
+      if (Array.isArray(data.changelogVotes)) {
+        for (const v of data.changelogVotes) {
+          await this.prisma.changelogVote.upsert({
+            where: { userId_changeKey: { userId: v.userId, changeKey: v.changeKey } },
+            update: { value: v.value },
+            create: {
+              userId: v.userId,
+              changeKey: v.changeKey,
+              value: v.value,
+              createdAt: v.createdAt ? new Date(v.createdAt) : new Date(),
             },
           });
           restoredCount++;

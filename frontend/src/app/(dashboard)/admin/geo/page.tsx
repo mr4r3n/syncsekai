@@ -182,11 +182,11 @@ export default function AdminGeoPage() {
         {/* GEO METRICS SUMMARY */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
           <div className="glass-card p-4 flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-[8px] bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-400">
+            <div className="hidden sm:flex w-10 h-10 shrink-0 rounded-[8px] bg-sky-500/10 border border-sky-500/20 items-center justify-center text-sky-400">
               <Users className="w-5 h-5" />
             </div>
-            <div>
-              <div className="text-[11px] text-[var(--text-muted)] font-mono uppercase tracking-wider">{t('admin.visitorsToday')}</div>
+            <div className="min-w-0">
+              <div className="truncate text-[11px] text-[var(--text-muted)] font-mono uppercase tracking-normal sm:tracking-wider">{t('admin.visitorsToday')}</div>
               <div className="text-xl font-bold text-[var(--text-primary)] font-heading">{data?.stats?.visitsToday ?? 0}</div>
               <div className="text-[11px] text-[var(--text-muted)] font-mono">
                 {t('admin.visitsRange', { week: data?.stats?.visitsLast7Days ?? 0, month: data?.stats?.visitsLast30Days ?? 0 })}
@@ -195,21 +195,21 @@ export default function AdminGeoPage() {
           </div>
 
           <div className="glass-card p-4 flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-[8px] bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+            <div className="hidden sm:flex w-10 h-10 shrink-0 rounded-[8px] bg-emerald-500/10 border border-emerald-500/20 items-center justify-center text-emerald-400">
               <Globe className="w-5 h-5" />
             </div>
-            <div>
-              <div className="text-[11px] text-[var(--text-muted)] font-mono uppercase tracking-wider">{t('admin.countriesRecorded')}</div>
+            <div className="min-w-0">
+              <div className="truncate text-[11px] text-[var(--text-muted)] font-mono uppercase tracking-normal sm:tracking-wider">{t('admin.countriesRecorded')}</div>
               <div className="text-xl font-bold text-[var(--text-primary)] font-heading">{geoVisits.length}</div>
             </div>
           </div>
 
           <div className="glass-card p-4 flex items-center gap-3.5 col-span-2 sm:col-span-1">
-            <div className="w-10 h-10 rounded-[8px] bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
+            <div className="hidden sm:flex w-10 h-10 shrink-0 rounded-[8px] bg-purple-500/10 border border-purple-500/20 items-center justify-center text-purple-400">
               <Navigation className="w-5 h-5" />
             </div>
-            <div>
-              <div className="text-[11px] text-[var(--text-muted)] font-mono uppercase tracking-wider">{t('admin.nodesOnMap')}</div>
+            <div className="min-w-0">
+              <div className="truncate text-[11px] text-[var(--text-muted)] font-mono uppercase tracking-normal sm:tracking-wider">{t('admin.nodesOnMap')}</div>
               <div className="text-xl font-bold text-[var(--text-primary)] font-heading">{mapLocations.length}</div>
             </div>
           </div>
@@ -220,8 +220,8 @@ export default function AdminGeoPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 pb-2 border-b border-[var(--glass-border)]">
             <div className="flex items-center gap-2.5 min-w-0">
               <Globe className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
-              <h2 className="text-sm font-bold text-[var(--text-primary)] font-heading">{t('admin.worldMapTitle')}</h2>
-              <span className="badge-status-success text-[10px]">{t('admin.oneIpPerDay')}</span>
+              <h2 title={t('admin.worldMapTitle')} className="min-w-0 truncate text-sm font-bold text-[var(--text-primary)] font-heading">{t('admin.worldMapTitle')}</h2>
+              <span className="badge-status-success text-[10px] shrink-0 whitespace-nowrap">{t('admin.oneIpPerDay')}</span>
             </div>
             <span className="text-xs text-[var(--text-muted)] font-mono shrink-0">{t('admin.worldMapSubtitle')}</span>
           </div>

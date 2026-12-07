@@ -11,6 +11,7 @@ import { SyncStatus, Prisma, MappingSource, AnimeProvider } from '@prisma/client
 import axios from 'axios';
 import { recordActivity } from '../../common/logging/activity-log';
 import { withTrackerPriority } from '../../common/http/tracker-gate';
+import { episodeRangeOrder, episodeRangeWhere, trackerEpisode } from '../mappings/episode-range';
 
 // Common intermediate shape across sources (Plex, Jellyfin, whatever comes next).
 // Each source knows how to translate ITS payload into this; from here on nothing
@@ -369,23 +370,22 @@ export class ScrobblePipelineService implements OnModuleInit, BeforeApplicationS
         };
       }
 
-      // 1. Title mapping (TitleMapping) by title and specific season
+      // 1. Title mapping (TitleMapping) by title, specific season and the range holding this episode
+      const sameSeason = { plexTitle: { equals: showTitle, mode: 'insensitive' as const }, plexSeason: seasonNumber || 1 };
       let mapping = await this.prisma.titleMapping.findFirst({
-        where: {
-          userId: user.id,
-          plexTitle: { equals: showTitle, mode: 'insensitive' },
-          plexSeason: seasonNumber || 1,
-        },
+        where: { userId: user.id, ...sameSeason, ...episodeRangeWhere(episodeNumber) },
+        orderBy: episodeRangeOrder,
       });
+      // The user split this season into ranges and none holds this episode: guessing would send it
+      // to the wrong anime, so it is recorded unsynced until a range covers it.
+      const outOfRange =
+        !mapping && Boolean(await this.prisma.titleMapping.findFirst({ where: { userId: user.id, ...sameSeason }, select: { id: true } }));
 
-      if (!mapping) {
+      if (!mapping && !outOfRange) {
         // Look for an official global mapping created by administrators
         mapping = await this.prisma.titleMapping.findFirst({
-          where: {
-            isGlobal: true,
-            plexTitle: { equals: showTitle, mode: 'insensitive' },
-            plexSeason: seasonNumber || 1,
-          },
+          where: { isGlobal: true, ...sameSeason, ...episodeRangeWhere(episodeNumber) },
+          orderBy: episodeRangeOrder,
         });
         if (mapping) {
           this.logger.log(
@@ -394,7 +394,7 @@ export class ScrobblePipelineService implements OnModuleInit, BeforeApplicationS
         }
       }
 
-      if (!mapping) {
+      if (!mapping && !outOfRange) {
         // Community consensus: several users corrected this title to the same anime
         const consensus = await this.communityMappingService.findConsensus(showTitle, seasonNumber || 1);
         if (consensus) {
@@ -427,7 +427,7 @@ export class ScrobblePipelineService implements OnModuleInit, BeforeApplicationS
 
       const blockedGenres: string[] = user.settings?.blockedGenres || [];
 
-      if (!mapping) {
+      if (!mapping && !outOfRange) {
         try {
           const searchResults = await this.anilistService.searchAnime(showTitle, seasonNumber || 1);
           if (searchResults && searchResults.length > 0) {
@@ -475,25 +475,30 @@ export class ScrobblePipelineService implements OnModuleInit, BeforeApplicationS
 
       // If the user has not approved the mapping, hold the remote sync
       const isMappingPendingApproval = Boolean(mapping && !mapping.isApproved);
+      const holdSync = isMappingPendingApproval || outOfRange;
+      // The episode number the trackers know: 13 of a "13-" range is episode 1 of the second cour.
+      const trackerEp = trackerEpisode(episodeNumber, mapping);
 
       let anilistSyncStatus: SyncStatus = SyncStatus.SKIPPED;
       let malSyncStatus: SyncStatus = SyncStatus.SKIPPED;
       let kitsuSyncStatus: SyncStatus = SyncStatus.SKIPPED;
-      let syncErrorMessage: string | null = isMappingPendingApproval
+      let syncErrorMessage: string | null = outOfRange
+        ? 'Episode outside the linked episode ranges of this season.'
+        : isMappingPendingApproval
         ? 'Mapping pending the user\'s approval.'
         : null;
 
       const preferredTracker = user.settings?.preferredTracker || 'BOTH';
 
-      const canSyncAnilist = !isMappingPendingApproval &&
+      const canSyncAnilist = !holdSync &&
                              (user.settings?.canSyncAnilist ?? true) &&
                              (user.settings?.canScrobble ?? true) &&
                              (preferredTracker === 'BOTH' || preferredTracker === 'ANILIST');
-      const canSyncMal = !isMappingPendingApproval &&
+      const canSyncMal = !holdSync &&
                          (user.settings?.canSyncMal ?? true) &&
                          (user.settings?.canScrobble ?? true) &&
                          (preferredTracker === 'BOTH' || preferredTracker === 'MAL');
-      const canSyncKitsu = !isMappingPendingApproval &&
+      const canSyncKitsu = !holdSync &&
                            (user.settings?.canSyncKitsu ?? true) &&
                            (user.settings?.canScrobble ?? true) &&
                            (preferredTracker === 'BOTH' || preferredTracker === 'KITSU');
@@ -542,20 +547,51 @@ export class ScrobblePipelineService implements OnModuleInit, BeforeApplicationS
       if (willSyncAnilist && anilistMediaId) {
         try {
           const ratingVal = user.settings?.syncRatings ? (rating ? Number(rating) : undefined) : undefined;
-          const anilistRes = await this.anilistService.updateProgress(
-            user.id,
-            anilistMediaId,
-            episodeNumber,
-            'CURRENT',
-            ratingVal,
-          );
+          const entry = await this.anilistService.getMediaListEntry(user.id, anilistMediaId);
 
-          if (anilistRes.success) {
+          let anilistStatus = 'CURRENT';
+          let anilistRepeat: number | undefined;
+          let skipAnilist = false;
+
+          if (entry?.status === 'COMPLETED') {
+            if (trackerEp === 1) {
+              if (entry.totalEpisodes === 1) {
+                anilistStatus = 'COMPLETED';
+                anilistRepeat = (entry.repeat || 0) + 1;
+              } else {
+                anilistStatus = 'REPEATING';
+                anilistRepeat = entry.repeat || 0;
+              }
+            } else {
+              // ponytail: loose episode playback on a completed anime must not lower progress or change status.
+              skipAnilist = true;
+            }
+          } else if (entry?.status === 'REPEATING') {
+            anilistStatus = 'REPEATING';
+            anilistRepeat = entry.repeat || 0;
+          }
+
+          if (skipAnilist && ratingVal === undefined) {
             anilistSyncStatus = SyncStatus.SUCCESS;
-            this.logger.log(`AniList synced for @${user.username}: "${showTitle}" Ep. ${episodeNumber}`);
+            this.logger.log(`AniList: loose Ep. ${episodeNumber} on completed show left untouched for @${user.username}: "${showTitle}"`);
           } else {
-            anilistSyncStatus = SyncStatus.FAILED;
-            syncErrorMessage = `AniList error: ${anilistRes.error || anilistRes.reason}`;
+            const anilistRes = await this.anilistService.updateProgress(
+              user.id,
+              anilistMediaId,
+              // A skipped loose episode still sends its rating, alone: no progress, no status.
+              skipAnilist ? undefined : trackerEp,
+              skipAnilist ? undefined : anilistStatus,
+              ratingVal,
+              skipAnilist ? undefined : anilistRepeat,
+            );
+
+            if (anilistRes.success) {
+              anilistSyncStatus = SyncStatus.SUCCESS;
+              this.logger.log(`AniList synced for @${user.username}: "${showTitle}" Ep. ${episodeNumber}`);
+            } else {
+              anilistSyncStatus = SyncStatus.FAILED;
+              syncErrorMessage = `AniList error: ${anilistRes.error || anilistRes.reason}`;
+            }
           }
         } catch (err: any) {
           anilistSyncStatus = SyncStatus.FAILED;
@@ -593,9 +629,10 @@ export class ScrobblePipelineService implements OnModuleInit, BeforeApplicationS
           const malRes = await this.malService.updateProgress(
             user.id,
             effectiveMalId,
-            episodeNumber,
+            trackerEp,
             'watching',
             user.settings?.syncRatings ? (rating ? Number(rating) : undefined) : undefined,
+            'scrobble',
           );
           if (malRes.success) {
             malSyncStatus = SyncStatus.SUCCESS;
@@ -639,9 +676,11 @@ export class ScrobblePipelineService implements OnModuleInit, BeforeApplicationS
           const kitsuRes = await this.kitsuService.updateProgress(
             user.id,
             kitsuMediaId,
-            episodeNumber,
+            trackerEp,
             'current',
             ratingTwenty,
+            false,
+            'scrobble',
           );
           if (kitsuRes.success) {
             kitsuSyncStatus = SyncStatus.SUCCESS;

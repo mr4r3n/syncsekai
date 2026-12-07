@@ -13,6 +13,7 @@ import { useModalA11y } from '@/components/useModalA11y';
 import { MappingsPageHeader } from './_components/MappingsPageHeader';
 import { MappingsFilterTabs } from './_components/MappingsFilterTabs';
 import { MappingsListSection } from './_components/MappingsListSection';
+import { MappingsResolveTester } from './_components/MappingsResolveTester';
 import { MappingsPagination } from './_components/MappingsPagination';
 import { MappingEditModal } from './_components/MappingEditModal';
 import { MappingActionSheet } from './_components/MappingActionSheet';
@@ -27,13 +28,15 @@ export default function MappingsPage() {
   // One page from the server; `total` (after filters) and `counts` (tabs) describe the whole list.
   const [mappings, setMappings] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
-  const [counts, setCounts] = useState<MappingsResult['counts']>({ all: 0, approved: 0, pending: 0, global: 0, user: 0 });
+  const [counts, setCounts] = useState<MappingsResult['counts']>({ all: 0, approved: 0, pending: 0, global: 0, user: 0, auto: 0 });
   const latestRequest = useRef(0);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'APPROVED' | 'PENDING' | 'GLOBAL'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'APPROVED' | 'PENDING' | 'GLOBAL' | 'AUTO'>('ALL');
+  // Pending inbox: rows ticked for a bulk approve or discard (cleared on every reload).
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   // Pagination States
   const [page, setPage] = useState(1);
@@ -114,7 +117,7 @@ export default function MappingsPage() {
     changePage(1);
   };
 
-  const handleStatusFilterChange = (val: 'ALL' | 'APPROVED' | 'PENDING' | 'GLOBAL') => {
+  const handleStatusFilterChange = (val: 'ALL' | 'APPROVED' | 'PENDING' | 'GLOBAL' | 'AUTO') => {
     setStatusFilter(val);
     changePage(1);
   };
@@ -139,6 +142,9 @@ export default function MappingsPage() {
   const [activeMappingSheetItem, setActiveMappingSheetItem] = useState<any | null>(null);
   const [plexTitleInput, setPlexTitleInput] = useState('');
   const [plexSeasonInput, setPlexSeasonInput] = useState(1);
+  // Episode range of the season ('' = from the first / to the end).
+  const [episodeStartInput, setEpisodeStartInput] = useState('');
+  const [episodeEndInput, setEpisodeEndInput] = useState('');
   const [isSavingModal, setIsSavingModal] = useState(false);
 
   // Live AniList search within modal
@@ -177,6 +183,7 @@ export default function MappingsPage() {
         return;
       }
       setMappings(res.items || []);
+      setSelectedIds(new Set());
       setTotal(res.total || 0);
       setCounts(res.counts);
     } catch (e: any) {
@@ -204,6 +211,48 @@ export default function MappingsPage() {
       );
       showToast(t('mappings.mappingApproved'), 'success');
     }
+  };
+
+  const handleApproveAllPending = async () => {
+    try {
+      await api.mappings.approveAllPending();
+      showToast(t('mappings.allPendingApproved'), 'success');
+    } catch (e: any) {
+      showToast(e.message, 'error');
+    }
+    loadMappings();
+  };
+
+  const toggleSelected = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  /** Approves or discards the ticked pending rows; a failed one is reported, the rest still go. */
+  const runOnSelected = async (action: (id: string) => Promise<unknown>, doneKey: string) => {
+    const ids = [...selectedIds];
+    const results = await Promise.allSettled(ids.map(action));
+    const failed = results.filter((r) => r.status === 'rejected').length;
+    showToast(
+      failed ? t('mappings.bulkPartialError', { n: failed }) : t(doneKey, { n: ids.length }),
+      failed ? 'error' : 'success',
+    );
+    loadMappings();
+  };
+
+  const handleDiscardSelected = () => {
+    setConfirmModal({
+      isOpen: true,
+      title: t('mappings.discardSelectedConfirm', { n: selectedIds.size }),
+      description: t('mappings.discardSelectedDesc'),
+      onConfirm: () => {
+        setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+        runOnSelected((id) => api.mappings.unlink(id), 'mappings.discardedSelected');
+      },
+    });
   };
 
   const handleToggleGlobal = async (id: string) => {
@@ -252,6 +301,8 @@ export default function MappingsPage() {
     setEditingMappingId(null);
     setPlexTitleInput(title);
     setPlexSeasonInput(season);
+    setEpisodeStartInput('');
+    setEpisodeEndInput('');
     // With title, tracker search starts with it: only known piece of anime
     // info and first thing needed to type manually.
     setRemoteSearchQuery(title);
@@ -266,6 +317,8 @@ export default function MappingsPage() {
     setEditingMappingId(item.id);
     setPlexTitleInput(item.plexTitle);
     setPlexSeasonInput(item.plexSeason || 1);
+    setEpisodeStartInput(item.episodeStart > 1 ? String(item.episodeStart) : '');
+    setEpisodeEndInput(item.episodeEnd ? String(item.episodeEnd) : '');
     setRemoteSearchQuery(item.anilistTitle || item.plexTitle);
     setSelectedRemoteAnime({
       id: item.anilistMediaId,
@@ -313,7 +366,10 @@ export default function MappingsPage() {
         mappingId: editingMappingId || undefined,
         plexTitle: plexTitleInput.trim(),
         plexSeason: Number(plexSeasonInput || 1),
-        anilistMediaId: selectedRemoteAnime.id,
+        episodeStart: episodeStartInput ? Number(episodeStartInput) : 1,
+        episodeEnd: episodeEndInput ? Number(episodeEndInput) : null,
+        // A result found only on Kitsu has no AniList id when Kitsu does not know it: nothing is sent.
+        anilistMediaId: selectedRemoteAnime.id ? Number(selectedRemoteAnime.id) : null,
         anilistTitle: selectedRemoteAnime.title?.romaji || selectedRemoteAnime.title?.english || plexTitleInput,
         // Previously fell back to selectedRemoteAnime.id when real idMal was missing: when
         // result came from Kitsu fallback (no match on MAL), it saved Kitsu ID
@@ -361,6 +417,8 @@ export default function MappingsPage() {
     const exportData = everything.map((m) => ({
       plexTitle: m.plexTitle,
       plexSeason: m.plexSeason || 1,
+      episodeStart: m.episodeStart ?? 1,
+      episodeEnd: m.episodeEnd ?? null,
       anilistMediaId: m.anilistMediaId,
       anilistTitle: m.anilistTitle,
       malMediaId: m.malMediaId,
@@ -424,12 +482,53 @@ export default function MappingsPage() {
             t={t}
           />
 
+          <MappingsResolveTester t={t} />
+
           <MappingsFilterTabs
             counts={counts}
             statusFilter={statusFilter}
             handleStatusFilterChange={handleStatusFilterChange}
             t={t}
           />
+
+          {statusFilter === 'PENDING' && counts.pending > 0 && (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {selectedIds.size > 0 ? (
+                <>
+                  <span className="text-xs font-mono text-[var(--text-muted)] mr-auto">
+                    {t('mappings.selectedCount', { n: selectedIds.size })}
+                  </span>
+                  <button type="button" onClick={() => setSelectedIds(new Set())} className="btn-secondary">
+                    {t('mappings.clearSelection')}
+                  </button>
+                  <button type="button" onClick={handleDiscardSelected} className="btn-danger">
+                    {t('mappings.discardSelected')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => runOnSelected((id) => api.mappings.approve(id), 'mappings.approvedSelected')}
+                    className="btn-primary"
+                  >
+                    {t('mappings.approveSelected')}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="text-xs text-[var(--text-muted)] mr-auto">{t('mappings.selectHint')}</span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds(new Set(mappings.filter((m) => !m.isApproved).map((m) => m.id)))}
+                    className="btn-secondary"
+                  >
+                    {t('mappings.selectPage')}
+                  </button>
+                  <button type="button" onClick={handleApproveAllPending} className="btn-primary">
+                    {t('mappings.approveAllPending')}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
 
           {/* MAIN CONTAINER: ADMIN TOP SHOWS STYLE */}
           <div className="glass-card -mx-4 sm:mx-0 rounded-none sm:rounded-[10px] border-x-0 sm:border-x px-0 py-4 sm:p-6 space-y-4">
@@ -445,6 +544,8 @@ export default function MappingsPage() {
               handleOpenEditModal={handleOpenEditModal}
               handleToggleGlobal={handleToggleGlobal}
               handleUnlink={handleUnlink}
+              selectedIds={statusFilter === 'PENDING' ? selectedIds : undefined}
+              onToggleSelect={statusFilter === 'PENDING' ? toggleSelected : undefined}
               t={t}
             />
 
@@ -476,6 +577,10 @@ export default function MappingsPage() {
               setPlexTitleInput={setPlexTitleInput}
               plexSeasonInput={plexSeasonInput}
               setPlexSeasonInput={setPlexSeasonInput}
+              episodeStartInput={episodeStartInput}
+              setEpisodeStartInput={setEpisodeStartInput}
+              episodeEndInput={episodeEndInput}
+              setEpisodeEndInput={setEpisodeEndInput}
               remoteSearchQuery={remoteSearchQuery}
               setRemoteSearchQuery={setRemoteSearchQuery}
               executeRemoteSearch={executeRemoteSearch}

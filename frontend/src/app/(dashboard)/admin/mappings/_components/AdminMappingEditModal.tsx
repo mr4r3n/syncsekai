@@ -1,6 +1,7 @@
 import React from 'react';
 import { Sparkles, X, Minus, Plus, Search, Loader2, Check } from 'lucide-react';
 import { useI18n } from '@/i18n/I18nProvider';
+import { remoteAnimeKey, remoteAnimeLabel } from '@/lib/remote-anime';
 
 interface AdminMappingEditModalProps {
   setShowModal: (show: boolean) => void;
@@ -129,7 +130,7 @@ export function AdminMappingEditModal({
               <span>{t('admin.searchSeriesAniList')}</span>
               {selectedRemoteAnime && (
                 <span className="text-[11px] font-mono text-emerald-400">
-                  Seleccionado: #{selectedRemoteAnime.id}
+                  Seleccionado: {remoteAnimeLabel(selectedRemoteAnime)}
                 </span>
               )}
             </label>
@@ -167,10 +168,10 @@ export function AdminMappingEditModal({
             {remoteResults.length > 0 && (
               <div className="max-h-56 overflow-y-auto space-y-2 p-2 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] mt-2">
                 {remoteResults.map((r) => {
-                  const isSelected = selectedRemoteAnime?.id === r.id;
+                  const isSelected = Boolean(selectedRemoteAnime) && remoteAnimeKey(selectedRemoteAnime) === remoteAnimeKey(r);
                   return (
                     <div
-                      key={r.id}
+                      key={remoteAnimeKey(r)}
                       onClick={() => setSelectedRemoteAnime(r)}
                       className={`p-2 rounded-[6px] flex items-center justify-between gap-3 cursor-pointer transition-all ${
                         isSelected
@@ -195,7 +196,7 @@ export function AdminMappingEditModal({
                             {r.title?.romaji || r.title?.english}
                           </h4>
                           <p className="text-[10.5px] text-[var(--text-muted)] font-mono">
-                            ID: #{r.id} • {r.format || 'TV'} • {r.episodes ? `${r.episodes} eps` : t('mappings.airing')}
+                            {remoteAnimeLabel(r)} • {r.format || 'TV'} • {r.episodes ? `${r.episodes} eps` : t('mappings.airing')}
                             {r.seasonYear ? ` • ${r.seasonYear}` : ''}
                           </p>
                         </div>

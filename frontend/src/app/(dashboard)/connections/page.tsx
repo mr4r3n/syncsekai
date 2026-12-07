@@ -6,7 +6,7 @@ import { useToast } from '@/components/ToastProvider';
 import { Topbar } from '@/components/Topbar';
 import { useSidebar } from '@/components/SidebarProvider';
 import { useI18n } from '@/i18n/I18nProvider';
-import { Loader2 } from 'lucide-react';
+import { Bone, SkeletonCard, SkeletonStatus } from '@/components/Skeletons';
 import { ConnectionsHeader } from './_components/ConnectionsHeader';
 import { ConnectionsReauthBanner } from './_components/ConnectionsReauthBanner';
 import { PlexConnectionCard } from './_components/PlexConnectionCard';
@@ -283,10 +283,26 @@ export default function ConnectionsPage() {
       {/* MAIN CONTENT: FULL CONTAINER USAGE */}
       <main className="w-full px-4 sm:px-6 md:px-8 py-6 sm:py-8 space-y-8 min-w-0">
         {loading ? (
-          <div className="py-32 flex flex-col items-center justify-center gap-3">
-            <Loader2 className="w-8 h-8 animate-spin text-[var(--accent-text)]" />
-            <span className="text-xs font-mono text-[var(--text-muted)]">{t('connections.queryingServices')}</span>
-          </div>
+          <SkeletonStatus label={t('connections.queryingServices')} className="space-y-8">
+            {/* Plex, Jellyfin and Emby cards (header and action buttons), then the three trackers. */}
+            {Array.from({ length: 3 }, (_, i) => (
+              <SkeletonCard key={i} className="p-4 sm:p-7 space-y-6">
+                <div className="grid grid-cols-2 md:flex gap-2 md:gap-2.5">
+                  {Array.from({ length: 3 }, (_, b) => (
+                    <Bone key={b} className="h-9 md:w-36" />
+                  ))}
+                </div>
+              </SkeletonCard>
+            ))}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {Array.from({ length: 3 }, (_, i) => (
+                <SkeletonCard key={i} className="p-4 sm:p-5 space-y-4">
+                  <Bone className="h-3 w-full" />
+                  <Bone className="h-9 w-full" />
+                </SkeletonCard>
+              ))}
+            </div>
+          </SkeletonStatus>
         ) : (
           <div className="space-y-8">
             {/* RECONNECTION REQUIRED BANNER (For legacy accounts or older sessions) */}

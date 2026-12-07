@@ -42,6 +42,14 @@ export class MappingsController {
     return this.mappingsService.toggleGlobal(user.id, id, isAdmin);
   }
 
+  @Post('approve-pending')
+  async approveAllPending(@CurrentUser() user: any) {
+    if (user.settings && !user.settings.canEditMappings && user.role !== 'ADMIN') {
+      throw new ForbiddenException('You do not have permission to approve mappings.');
+    }
+    return this.mappingsService.approveAllPending(user.id);
+  }
+
   @Post(':id/approve')
   async approveMapping(@CurrentUser() user: any, @Param('id') id: string) {
     const isAdmin = user.role === 'ADMIN';
@@ -59,7 +67,9 @@ export class MappingsController {
       mappingId?: string;
       plexTitle: string;
       plexSeason?: number;
-      anilistMediaId: number;
+      episodeStart?: number | null;
+      episodeEnd?: number | null;
+      anilistMediaId?: number | null;
       anilistTitle: string;
       malMediaId?: number;
       malTitle?: string;
@@ -82,6 +92,17 @@ export class MappingsController {
       throw new ForbiddenException('You do not have permission to unlink or delete mappings.');
     }
     return this.mappingsService.unlinkMapping(user.id, id, isAdmin);
+  }
+
+  /** Read-only: which anime a scrobble of this title/season/episode would sync to, and why. */
+  @Get('resolve')
+  async resolve(
+    @CurrentUser() user: any,
+    @Query('title') title?: string,
+    @Query('season') season?: string,
+    @Query('episode') episode?: string,
+  ) {
+    return this.mappingsService.resolvePreview(user.id, title, season, episode);
   }
 
   @Get('search-remote')

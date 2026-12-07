@@ -81,7 +81,14 @@ export function pickConsensus(votes: Vote[], minVotes: number): Consensus | null
   return { key: consensusKey(consensus), ...consensus };
 }
 
-const VOTE_WHERE = { source: MappingSource.MANUAL, isGlobal: false, anilistMediaId: { not: null } } as const;
+// Only whole-season mappings vote: a split-cour range is one user's own layout, not an answer for the title.
+const VOTE_WHERE = {
+  source: MappingSource.MANUAL,
+  isGlobal: false,
+  anilistMediaId: { not: null },
+  episodeStart: 1,
+  episodeEnd: null,
+} as const;
 
 @Injectable()
 export class CommunityMappingService implements OnModuleInit {
@@ -273,9 +280,14 @@ export class CommunityMappingService implements OnModuleInit {
       }),
       this.prisma.titleMapping.upsert({
         where: {
-          userId_plexTitle_plexSeason: { userId: adminId, plexTitle: consensus.plexTitle, plexSeason: consensus.plexSeason },
+          userId_plexTitle_plexSeason_episodeStart: {
+            userId: adminId,
+            plexTitle: consensus.plexTitle,
+            plexSeason: consensus.plexSeason,
+            episodeStart: 1,
+          },
         },
-        update: data,
+        update: { ...data, episodeEnd: null },
         create: { userId: adminId, plexTitle: consensus.plexTitle, plexSeason: consensus.plexSeason, ...data },
       }),
     ]);

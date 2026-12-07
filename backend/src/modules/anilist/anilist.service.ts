@@ -4,6 +4,7 @@ import { EncryptionService } from '../../common/crypto/encryption.service';
 import { ConfigService } from '@nestjs/config';
 import { AnimeProvider } from '@prisma/client';
 import axios from 'axios';
+import { flagReauthIfRejected, clearReauthNotice } from '../../common/http/tracker-reauth';
 import * as crypto from 'crypto';
 import { readStoredSetting } from '../../common/crypto/stored-setting';
 import { apiLatency } from '../../common/http/tracker-gate';
@@ -254,6 +255,7 @@ export class AnilistService {
           remoteUsername,
           remoteUserId,
           avatarUrl,
+          reauthRequiredAt: null,
           isConnected: true,
           lastLatencyMs: latencyMs,
           lastCheckedAt: new Date(),
@@ -271,6 +273,7 @@ export class AnilistService {
         },
       });
 
+      await clearReauthNotice(this.prisma, userId, AnimeProvider.ANILIST);
       return {
         ...conn,
         statistics: viewer.statistics?.anime || null,
@@ -291,6 +294,59 @@ export class AnilistService {
     }
   }
 
+  /** Looks up the current entry (status, progress, repeat, total episodes) on AniList. */
+  async getMediaListEntry(userId: string, mediaId: number): Promise<{
+    id?: number;
+    status?: string;
+    progress?: number;
+    repeat?: number;
+    totalEpisodes?: number;
+  } | null> {
+    const conn = await this.prisma.animeConnection.findUnique({
+      where: { userId_provider: { userId, provider: AnimeProvider.ANILIST } },
+    });
+
+    if (!conn || !conn.isConnected || !conn.encryptedAccessToken || !conn.remoteUserId) {
+      return null;
+    }
+
+    const token = this.encryptionService.decrypt(conn.encryptedAccessToken);
+    const remoteUserId = Number(conn.remoteUserId);
+
+    try {
+      const query = `
+        query ($mediaId: Int, $userId: Int) {
+          MediaList (mediaId: $mediaId, userId: $userId) {
+            id
+            status
+            progress
+            repeat
+          }
+          Media (id: $mediaId) {
+            episodes
+          }
+        }
+      `;
+      const res = await axios.post(
+        this.graphqlEndpoint,
+        { query, variables: { mediaId, userId: remoteUserId } },
+        { headers: this.getHeaders(token), timeout: 5000 },
+      );
+      const entry = res.data?.data?.MediaList;
+      const totalEpisodes = res.data?.data?.Media?.episodes ?? undefined;
+      if (!entry && !totalEpisodes) return null;
+      return {
+        id: entry?.id,
+        status: entry?.status,
+        progress: entry?.progress,
+        repeat: entry?.repeat,
+        totalEpisodes,
+      };
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * Updates an anime's progress or score on AniList through a GraphQL mutation.
    *
@@ -298,8 +354,18 @@ export class AnilistService {
    * CURRENT, and AniList keeps whatever status it is given, so finished shows stayed
    * in Watching. The answer carries the episode total, so only the last episode
    * costs a second save. Only the exact last episode counts (see MalService.updateProgress).
+   *
+   * When rewatching (status is REPEATING), reaching the exact last episode marks the
+   * anime completed and increments the repeat counter by 1.
    */
-  async updateProgress(userId: string, mediaId: number, progress?: number, status?: string, score?: number) {
+  async updateProgress(
+    userId: string,
+    mediaId: number,
+    progress?: number,
+    status?: string,
+    score?: number,
+    repeat?: number,
+  ) {
     const conn = await this.prisma.animeConnection.findUnique({
       where: { userId_provider: { userId, provider: AnimeProvider.ANILIST } },
     });
@@ -311,13 +377,14 @@ export class AnilistService {
     const token = this.encryptionService.decrypt(conn.encryptedAccessToken);
 
     const mutation = `
-      mutation ($mediaId: Int, $progress: Int, $status: MediaListStatus, $score: Float) {
-        SaveMediaListEntry (mediaId: $mediaId, progress: $progress, status: $status, score: $score) {
+      mutation ($mediaId: Int, $progress: Int, $status: MediaListStatus, $score: Float, $repeat: Int) {
+        SaveMediaListEntry (mediaId: $mediaId, progress: $progress, status: $status, score: $score, repeat: $repeat) {
           id
           mediaId
           progress
           status
           score
+          repeat
           updatedAt
           media {
             episodes
@@ -326,12 +393,16 @@ export class AnilistService {
       }
     `;
 
-    const save = async (saveStatus?: string) => {
+    const save = async (saveStatus?: string, saveRepeat?: number) => {
+      const variables: Record<string, any> = { mediaId, progress, status: saveStatus, score };
+      if (saveRepeat !== undefined) {
+        variables.repeat = saveRepeat;
+      }
       const response = await axios.post(
         this.graphqlEndpoint,
         {
           query: mutation,
-          variables: { mediaId, progress, status: saveStatus, score },
+          variables,
         },
         {
           headers: this.getHeaders(token),
@@ -347,14 +418,20 @@ export class AnilistService {
     };
 
     try {
-      const saved = await save(status);
+      const saved = await save(status, repeat);
       const total = saved.success ? saved.data?.media?.episodes : undefined;
+      const currentRepeat = saved.success ? (saved.data?.repeat ?? repeat ?? 0) : 0;
+
+      if (saved.success && status === 'REPEATING' && progress && total && progress === total) {
+        return save('COMPLETED', currentRepeat + 1);
+      }
       if (saved.success && status === 'CURRENT' && progress && total && progress === total) {
         return save('COMPLETED');
       }
       return saved;
     } catch (e: any) {
       this.logger.error(`Error updating progress on AniList for media ${mediaId}`, e.message);
+      await flagReauthIfRejected(this.prisma, userId, AnimeProvider.ANILIST, e);
       return { success: false, error: e.message };
     }
   }
@@ -413,6 +490,7 @@ export class AnilistService {
       return { success: true };
     } catch (e: any) {
       this.logger.warn(`Error deleting MediaListEntry for media ${mediaId}: ${e.message}`);
+      await flagReauthIfRejected(this.prisma, userId, AnimeProvider.ANILIST, e);
       return { success: false, error: e.message };
     }
   }

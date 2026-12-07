@@ -1,5 +1,6 @@
 import React from 'react';
 import { Sparkles, X, Minus, Plus, Search, Loader2, Check } from 'lucide-react';
+import { remoteAnimeKey, remoteAnimeLabel } from '@/lib/remote-anime';
 
 interface MappingEditModalProps {
   mappingProps: any;
@@ -10,6 +11,10 @@ interface MappingEditModalProps {
   setPlexTitleInput: (val: string) => void;
   plexSeasonInput: number;
   setPlexSeasonInput: React.Dispatch<React.SetStateAction<number>>;
+  episodeStartInput: string;
+  setEpisodeStartInput: (val: string) => void;
+  episodeEndInput: string;
+  setEpisodeEndInput: (val: string) => void;
   remoteSearchQuery: string;
   setRemoteSearchQuery: (val: string) => void;
   executeRemoteSearch: (query: string, season?: number) => Promise<void>;
@@ -30,6 +35,10 @@ export function MappingEditModal({
   setPlexTitleInput,
   plexSeasonInput,
   setPlexSeasonInput,
+  episodeStartInput,
+  setEpisodeStartInput,
+  episodeEndInput,
+  setEpisodeEndInput,
   remoteSearchQuery,
   setRemoteSearchQuery,
   executeRemoteSearch,
@@ -116,13 +125,51 @@ export function MappingEditModal({
             </div>
           </div>
 
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label htmlFor="mapping-episode-from" className="text-xs font-semibold text-[var(--text-secondary)]">
+                  {t('mappings.episodeFrom')}
+                </label>
+                <input
+                  id="mapping-episode-from"
+                  type="number"
+                  min={1}
+                  value={episodeStartInput}
+                  onChange={(e) => setEpisodeStartInput(e.target.value)}
+                  placeholder="1"
+                  aria-describedby="mapping-episode-hint"
+                  className="glass-input text-xs font-mono font-medium"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="mapping-episode-to" className="text-xs font-semibold text-[var(--text-secondary)]">
+                  {t('mappings.episodeTo')}
+                </label>
+                <input
+                  id="mapping-episode-to"
+                  type="number"
+                  min={Number(episodeStartInput) || 1}
+                  value={episodeEndInput}
+                  onChange={(e) => setEpisodeEndInput(e.target.value)}
+                  placeholder={t('mappings.episodeToPlaceholder')}
+                  aria-describedby="mapping-episode-hint"
+                  className="glass-input text-xs font-mono font-medium"
+                />
+              </div>
+            </div>
+            <p id="mapping-episode-hint" className="text-[11px] text-[var(--text-muted)]">
+              {t('mappings.episodeRangeHint')}
+            </p>
+          </div>
+
           {/* Buscador en vivo de AniList */}
           <div className="space-y-2 pt-2 border-t border-[var(--border-subtle)]">
             <label className="text-xs font-semibold text-[var(--text-secondary)] flex items-center justify-between">
               <span>{t('mappings.searchAnimeAniList')}</span>
               {selectedRemoteAnime && (
                 <span className="text-emerald-400 font-mono text-[11px] font-bold">
-                  ✓ Seleccionado: #{selectedRemoteAnime.id}
+                  ✓ Seleccionado: {remoteAnimeLabel(selectedRemoteAnime)}
                 </span>
               )}
             </label>
@@ -157,10 +204,10 @@ export function MappingEditModal({
             {remoteResults.length > 0 && (
               <div className="max-h-60 overflow-y-auto space-y-1.5 p-2 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] mt-2">
                 {remoteResults.map((anime) => {
-                  const isSel = selectedRemoteAnime?.id === anime.id;
+                  const isSel = Boolean(selectedRemoteAnime) && remoteAnimeKey(selectedRemoteAnime) === remoteAnimeKey(anime);
                   return (
                     <div
-                      key={anime.id}
+                      key={remoteAnimeKey(anime)}
                       onClick={() => setSelectedRemoteAnime(anime)}
                       className={`p-2 rounded-[4px] flex items-center gap-3 cursor-pointer transition-colors ${
                         isSel
@@ -178,7 +225,7 @@ export function MappingEditModal({
                           {anime.title?.romaji || anime.title?.english || anime.title?.native}
                         </p>
                         <p className="text-[10.5px] text-[var(--text-muted)] font-mono truncate">
-                          {anime.format || 'TV'} • {anime.episodes || '?'} eps • {anime.seasonYear || 'N/A'} • #{anime.id}
+                          {anime.format || 'TV'} • {anime.episodes || '?'} eps • {anime.seasonYear || 'N/A'} • {remoteAnimeLabel(anime)}
                         </p>
                       </div>
                       {isSel && (

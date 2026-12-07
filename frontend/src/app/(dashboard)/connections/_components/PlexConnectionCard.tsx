@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ToastProvider';
 import { useI18n } from '@/i18n/I18nProvider';
+import { maskWebhookUrl } from '@/lib/maskSecret';
+import { RevealToggle } from '@/components/RevealToggle';
 import {
   Server,
   BookOpen,
@@ -57,6 +59,7 @@ export function PlexConnectionCard({
   const { showToast } = useToast();
   const { t } = useI18n();
   const [copiedWebhook, setCopiedWebhook] = useState(false);
+  const [webhookRevealed, setWebhookRevealed] = useState(false);
 
   const handleDisconnectPlex = async () => {
     if (!confirm(t('connections.confirmDisconnectPlex'))) return;
@@ -316,7 +319,8 @@ export function PlexConnectionCard({
 
           {/* Webhook Privado Box */}
           <div className="p-4 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] space-y-2 mt-4">
-            <div className="flex items-center justify-between text-xs">
+            {/* Wraps as whole blocks on narrow screens instead of breaking a link in two. */}
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-xs [&_span]:whitespace-nowrap">
               <div className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
                 <Zap className="w-3.5 h-3.5 text-amber-400" />
                 <span>{t('connections.privateWebhookUrl')}</span>
@@ -344,9 +348,10 @@ export function PlexConnectionCard({
             <div className="flex items-center gap-2">
               <input
                 readOnly
-                value={getDisplayWebhookUrl()}
-                className="flex-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[6px] px-3 py-2 text-xs font-mono text-[var(--text-primary)] outline-none select-all"
+                value={webhookRevealed ? getDisplayWebhookUrl() : maskWebhookUrl(getDisplayWebhookUrl())}
+                className="flex-1 min-w-0 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[6px] px-3 py-2 text-xs font-mono text-[var(--text-primary)] outline-none select-all"
               />
+              <RevealToggle revealed={webhookRevealed} onToggle={() => setWebhookRevealed((v) => !v)} />
               <button
                 onClick={copyWebhookUrl}
                 className="btn-secondary"

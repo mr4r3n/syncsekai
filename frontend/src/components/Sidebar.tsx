@@ -31,15 +31,72 @@ import {
   HardDrive,
   Image as ImageIcon,
   BookOpen,
+  CircleFadingArrowUp,
   Megaphone,
   KeyRound,
   Globe,
   LifeBuoy,
   AlertTriangle,
+  BarChart2,
 } from 'lucide-react';
 import { useModalA11y } from './useModalA11y';
+import { CommandPalette } from './CommandPalette';
 import { isDemo, exitDemo, DEMO_PAGES } from '@/lib/demo';
+import { maskSecret } from '@/lib/maskSecret';
 
+
+/** The panel's pages by section, as the sidebar shows them; the command palette (Ctrl+K) searches the same list. */
+export function getNavItems(t: (key: string) => string, role: string) {
+  const baseNavItems = [
+    {
+      section: t('navigation.userLibrary'),
+      items: [
+        { label: t('navigation.syncedCatalog'), href: '/catalog', icon: LayoutGrid },
+        { label: t('navigation.scrobbleHistory'), href: '/history', icon: History },
+        { label: t('navigation.statistics'), href: '/stats', icon: BarChart2 },
+        { label: t('navigation.titleMapping'), href: '/mappings', icon: GitMerge },
+        { label: t('navigation.blacklist'), href: '/blacklist', icon: ShieldBan },
+      ],
+    },
+    {
+      section: t('navigation.preferences'),
+      items: [
+        { label: t('navigation.profileAvatar'), href: '/settings', icon: User },
+        { label: t('navigation.security2fa'), href: '/settings/security', icon: Shield },
+        { label: t('navigation.connectionHub'), href: '/connections', icon: Radio },
+        { label: t('navigation.notifications'), href: '/settings/notifications', icon: Bell },
+        { label: t('navigation.scrobblerRules'), href: '/settings/rules', icon: Sliders },
+        { label: t('navigation.supportTickets'), href: '/tickets', icon: LifeBuoy },
+        { label: t('navigation.guideHelp'), href: '/docs', icon: BookOpen },
+        { label: t('navigation.changelog'), href: '/changelog', icon: CircleFadingArrowUp },
+      ],
+    },
+  ];
+
+  return role === 'ADMIN'
+      ? [
+          ...baseNavItems,
+          {
+            section: t('navigation.systemAdmin'),
+            items: [
+              { label: t('navigation.metricsCharts'), href: '/admin', icon: BarChart3 },
+              { label: t('navigation.servicesNodes'), href: '/admin/services', icon: Server },
+              { label: t('navigation.failedScrobbles'), href: '/admin/failed-scrobbles', icon: AlertTriangle },
+              { label: t('navigation.geolocationIps'), href: '/admin/geo', icon: MapPin },
+              { label: t('navigation.healthLogs'), href: '/admin/logs', icon: Activity },
+              { label: t('navigation.backups'), href: '/admin/backups', icon: HardDrive },
+              { label: t('navigation.mediaManagement'), href: '/admin/media', icon: ImageIcon },
+              { label: t('navigation.alertsAnnouncements'), href: '/admin/announcements', icon: Megaphone },
+              { label: t('navigation.siteSettings'), href: '/admin/site', icon: Globe },
+              { label: t('navigation.systemCredentials'), href: '/admin/credentials', icon: KeyRound },
+              { label: t('navigation.ticketManagement'), href: '/admin/tickets', icon: LifeBuoy },
+              { label: t('navigation.userManagement'), href: '/users', icon: Users },
+              { label: t('navigation.globalMappings'), href: '/admin/mappings', icon: GitMerge },
+            ],
+          },
+        ]
+      : baseNavItems;
+}
 
 interface SidebarProps {
   userToken?: string;
@@ -141,54 +198,7 @@ export function Sidebar({
     return `/api/auth/avatar/${url}`;
   };
 
-  const baseNavItems = [
-    {
-      section: t('navigation.userLibrary'),
-      items: [
-        { label: t('navigation.syncedCatalog'), href: '/catalog', icon: LayoutGrid },
-        { label: t('navigation.scrobbleHistory'), href: '/history', icon: History },
-        { label: t('navigation.titleMapping'), href: '/mappings', icon: GitMerge },
-        { label: t('navigation.blacklist'), href: '/blacklist', icon: ShieldBan },
-      ],
-    },
-    {
-      section: t('navigation.preferences'),
-      items: [
-        { label: t('navigation.profileAvatar'), href: '/settings', icon: User },
-        { label: t('navigation.security2fa'), href: '/settings/security', icon: Shield },
-        { label: t('navigation.connectionHub'), href: '/connections', icon: Radio },
-        { label: t('navigation.notifications'), href: '/settings/notifications', icon: Bell },
-        { label: t('navigation.scrobblerRules'), href: '/settings/rules', icon: Sliders },
-        { label: t('navigation.supportTickets'), href: '/tickets', icon: LifeBuoy },
-        { label: t('navigation.guideHelp'), href: '/docs', icon: BookOpen },
-      ],
-    },
-  ];
-
-  const navItems =
-    effectiveRole === 'ADMIN'
-      ? [
-          ...baseNavItems,
-          {
-            section: t('navigation.systemAdmin'),
-            items: [
-              { label: t('navigation.metricsCharts'), href: '/admin', icon: BarChart3 },
-              { label: t('navigation.servicesNodes'), href: '/admin/services', icon: Server },
-              { label: t('navigation.failedScrobbles'), href: '/admin/failed-scrobbles', icon: AlertTriangle },
-              { label: t('navigation.geolocationIps'), href: '/admin/geo', icon: MapPin },
-              { label: t('navigation.healthLogs'), href: '/admin/logs', icon: Activity },
-              { label: t('navigation.backups'), href: '/admin/backups', icon: HardDrive },
-              { label: t('navigation.mediaManagement'), href: '/admin/media', icon: ImageIcon },
-              { label: t('navigation.alertsAnnouncements'), href: '/admin/announcements', icon: Megaphone },
-              { label: t('navigation.siteSettings'), href: '/admin/site', icon: Globe },
-              { label: t('navigation.systemCredentials'), href: '/admin/credentials', icon: KeyRound },
-              { label: t('navigation.ticketManagement'), href: '/admin/tickets', icon: LifeBuoy },
-              { label: t('navigation.userManagement'), href: '/users', icon: Users },
-              { label: t('navigation.globalMappings'), href: '/admin/mappings', icon: GitMerge },
-            ],
-          },
-        ]
-      : baseNavItems;
+  const navItems = getNavItems(t, effectiveRole);
   // The demo only covers a few pages: the rest would ask for data it does not have.
   const visibleNavItems = demo
     ? navItems
@@ -365,7 +375,7 @@ export function Sidebar({
               {effectiveUsername}
             </span>
             <span className="text-xs font-mono truncate text-[var(--text-muted)]">
-              {effectiveToken}
+              {maskSecret(effectiveToken)}
             </span>
           </div>
         </div>
@@ -436,6 +446,12 @@ export function Sidebar({
       >
         {renderSidebarContent(false)}
       </aside>
+
+      <CommandPalette
+        role={effectiveRole}
+        allowPage={demo ? (href) => DEMO_PAGES.includes(href) : undefined}
+        navigate={(href) => confirmNavigation(href)}
+      />
     </>
   );
 }

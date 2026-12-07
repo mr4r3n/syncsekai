@@ -63,6 +63,9 @@ export default function CatalogPage() {
       const params = new URLSearchParams(window.location.search);
       const urlTracker = params.get('tracker');
       const urlStatus = params.get('status');
+      // ?q= comes from the command palette (Ctrl+K).
+      const urlSearch = params.get('q');
+      if (urlSearch) setSearchQuery(urlSearch);
 
       // 'LOCAL' is not persisted: only valid in URL, as a request for this visit.
       const saved = localStorage.getItem('plexsync_catalog_tracker');
@@ -96,6 +99,13 @@ export default function CatalogPage() {
   };
 
   const catalogTopRef = useRef<HTMLDivElement>(null);
+
+  // A search from the command palette while already on this page.
+  useEffect(() => {
+    const onSearch = (e: Event) => setSearchQuery((e as CustomEvent<string>).detail);
+    window.addEventListener('syncsekai:catalog-search', onSearch);
+    return () => window.removeEventListener('syncsekai:catalog-search', onSearch);
+  }, []);
 
   // Debounce for live search without saturating calls
   useEffect(() => {

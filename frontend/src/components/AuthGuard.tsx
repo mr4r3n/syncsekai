@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useI18n } from '@/i18n/I18nProvider';
+import { SkeletonShell } from '@/components/Skeletons';
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
@@ -49,21 +50,8 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     };
   }, [pathname]);
 
-  if (isAuthenticated === null) {
-    return (
-      <div
-        role="status"
-        aria-live="polite"
-        className="min-h-screen bg-[var(--bg-app)] flex flex-col items-center justify-center space-y-3"
-      >
-        <div
-          className="w-8 h-8 border-2 border-[var(--accent-primary)] border-t-transparent rounded-full animate-spin"
-          aria-hidden="true"
-        />
-        <span className="text-xs font-mono text-[var(--text-muted)] animate-pulse">{t('auth.verifyingSession')}</span>
-      </div>
-    );
-  }
+  // The dashboard's own shape (menu, top bar, a page) while the session is checked.
+  if (isAuthenticated === null) return <SkeletonShell label={t('auth.verifyingSession')} />;
 
   if (isAuthenticated === false) {
     return (

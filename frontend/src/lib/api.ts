@@ -175,7 +175,7 @@ function sharedMe(): Promise<any> {
   return meInFlight;
 }
 
-export type MappingsStatus = 'ALL' | 'APPROVED' | 'PENDING' | 'GLOBAL' | 'USER';
+export type MappingsStatus = 'ALL' | 'APPROVED' | 'PENDING' | 'GLOBAL' | 'USER' | 'AUTO';
 export interface MappingsPageParams {
   page: number;
   limit: number;
@@ -188,7 +188,7 @@ export interface MappingsPage {
   total: number;
   page: number;
   limit: number;
-  counts: { all: number; approved: number; pending: number; global: number; user: number };
+  counts: { all: number; approved: number; pending: number; global: number; user: number; auto: number };
 }
 /** No empty search parameter: the demo recording (lib/demo.ts) is keyed without it. */
 const mappingsQuery = (p: MappingsPageParams) =>
@@ -198,6 +198,17 @@ const mappingsQuery = (p: MappingsPageParams) =>
     status: p.status || 'ALL',
     ...(p.search ? { search: p.search } : {}),
   });
+
+/** Public stats card settings: id = null when it is off. */
+export interface StatsCardSettings {
+  id: string | null;
+  /** For the public profile link, /u/<username>. */
+  username: string;
+  background: 'anime' | 'custom' | 'none';
+  hasImage: boolean;
+  /** Vertical framing of the image, 0 (top) to 100 (bottom). */
+  imagePosition: number;
+}
 
 export const api = {
   auth: {
@@ -416,7 +427,6 @@ export const api = {
       if (params.provider) searchParams.set('provider', params.provider);
       return request<any>(`/api/catalog/franchise?${searchParams.toString()}`);
     },
-    getUserStats: () => request<any>('/api/catalog/stats'),
     toggleFavorite: (data: { animeId: string; title: string; coverUrl?: string; genres?: string[] }) =>
       request<any>('/api/catalog/favorites/toggle', { method: 'POST', body: JSON.stringify(data) }),
     getFavorites: () => request<any[]>('/api/catalog/favorites'),
@@ -454,6 +464,23 @@ export const api = {
     deleteAndRevert: (id: string) => request<any>(`/api/history/${id}`, { method: 'DELETE' }),
     getHeatmap: () => request<any>('/api/history/stats/heatmap'),
     getSummary: () => request<any>('/api/history/stats/summary'),
+    /** Year in review (Wrapped); without a year, the current one. */
+    getWrapped: (year?: number | 'all') => request<any>(`/api/history/stats/wrapped${year ? `?year=${year}` : ''}`),
+    cardImageUrl: (v: number) => `${getApiBase()}/api/history/card/image?v=${v}`,
+    /** All-time viewing statistics (Profile). */
+    /** Public stats card: id = null when it is off. */
+    getCard: () => request<StatsCardSettings>('/api/history/card'),
+    setCard: (enabled: boolean) =>
+      request<StatsCardSettings>('/api/history/card', { method: 'POST', body: JSON.stringify({ enabled }) }),
+    setCardBackground: (background: StatsCardSettings['background']) =>
+      request<StatsCardSettings>('/api/history/card/background', { method: 'POST', body: JSON.stringify({ background }) }),
+    setCardImagePosition: (position: number) =>
+      request<StatsCardSettings>('/api/history/card/image/position', { method: 'POST', body: JSON.stringify({ position }) }),
+    uploadCardImage: (file: File) => {
+      const form = new FormData();
+      form.append('image', file);
+      return request<StatsCardSettings>('/api/history/card/image', { method: 'POST', body: form });
+    },
   },
 
   mappings: {
@@ -463,8 +490,12 @@ export const api = {
     getAdminPage: (params: MappingsPageParams) => request<MappingsPage>(`/api/mappings/admin/all?${mappingsQuery(params)}`),
     toggleGlobal: (id: string) => request<any>(`/api/mappings/${id}/toggle-global`, { method: 'POST' }),
     approve: (id: string) => request<any>(`/api/mappings/${id}/approve`, { method: 'POST' }),
+    approveAllPending: () => request<{ approved: number }>('/api/mappings/approve-pending', { method: 'POST' }),
     setManual: (data: any) => request<any>('/api/mappings/manual', { method: 'POST', body: JSON.stringify(data) }),
     unlink: (id: string) => request<any>(`/api/mappings/${id}`, { method: 'DELETE' }),
+    /** Read-only: what a scrobble of this title would sync to, and why. */
+    resolve: (title: string, season: string, episode: string) =>
+      request<any>(`/api/mappings/resolve?${new URLSearchParams({ title, season, episode })}`),
     searchRemote: (q: string, season?: number) =>
       request<any[]>(`/api/mappings/search-remote?q=${encodeURIComponent(q)}${season ? `&season=${season}` : ''}`),
     import: (items: any[]) =>
@@ -523,6 +554,8 @@ export const api = {
         body: JSON.stringify({ currentPassword, changes }),
       }),
     getGenreOverview: () => request<any>('/api/admin/genres'),
+    /** The administrator's inbox: failed syncs grouped by user, anime and tracker, with the cause. */
+    getFailureInbox: () => request<any>('/api/admin/failed-scrobbles/inbox'),
     getFailedScrobbles: (page = 1, limit = 50) =>
       request<{
         pagination: {
@@ -849,6 +882,15 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(data),
       }),
+  },
+
+  /** Public: what changed in each version, newest first. */
+  changelog: {
+    get: () => request<any[]>('/api/changelog'),
+    getVotes: () => request<any>('/api/changelog/votes'),
+    /** 1 like, -1 dislike, 0 takes the vote back; answers with the new votes. */
+    vote: (key: string, value: 1 | -1 | 0) =>
+      request<any>('/api/changelog/votes', { method: 'POST', body: JSON.stringify({ key, value }) }),
   },
 
   notifications: {

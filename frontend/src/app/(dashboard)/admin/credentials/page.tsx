@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { KeyRound, Loader2, Mail, Pencil, Save, Trash2, X } from 'lucide-react';
+import { KeyRound, Mail, Pencil, Save, Trash2, X } from 'lucide-react';
 import { Topbar } from '@/components/Topbar';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { useToast } from '@/components/ToastProvider';
 import { useSidebar } from '@/components/SidebarProvider';
 import { useI18n } from '@/i18n/I18nProvider';
 import { api } from '@/lib/api';
+import { SkeletonCard, SkeletonField, SkeletonStatus } from '@/components/Skeletons';
 
 interface Credential {
   key: string;
@@ -200,9 +201,15 @@ export default function CredentialsPage() {
         </p>
 
         {isLoading ? (
-          <div className="py-24 flex items-center justify-center">
-            <Loader2 className="w-6 h-6 animate-spin text-[var(--accent-text)]" aria-hidden="true" />
-          </div>
+          <SkeletonStatus className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            {/* One card per service: its logo and name, then its keys. */}
+            {Array.from({ length: 4 }, (_, i) => (
+              <SkeletonCard key={i} className="p-5 sm:p-6 space-y-4">
+                <SkeletonField />
+                <SkeletonField />
+              </SkeletonCard>
+            ))}
+          </SkeletonStatus>
         ) : (
           <fieldset disabled={!editing} className="contents">
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">

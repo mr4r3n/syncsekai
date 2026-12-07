@@ -130,6 +130,12 @@ export class AdminController {
     return this.metricsService.getActivityHeatmap();
   }
 
+  @Get('failed-scrobbles/inbox')
+  async getFailureInbox(@CurrentUser() user: any) {
+    this.checkAdmin(user);
+    return this.metricsService.getFailureInbox();
+  }
+
   @Get('failed-scrobbles')
   async getFailedScrobbles(
     @CurrentUser() user: any,

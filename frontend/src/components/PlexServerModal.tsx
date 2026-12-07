@@ -6,6 +6,7 @@ import { useToast } from './ToastProvider';
 import { useModalA11y } from './useModalA11y';
 import { X, Server, CheckCircle2, Loader2, RefreshCw } from 'lucide-react';
 import { useI18n } from '@/i18n/I18nProvider';
+import { Bone, SkeletonListRow, SkeletonStatus } from '@/components/Skeletons';
 
 interface PlexServerModalProps {
   isOpen: boolean;
@@ -114,10 +115,15 @@ export function PlexServerModal({
         {/* Content */}
         <div className="p-5 space-y-4 overflow-y-auto flex-1">
           {loading ? (
-            <div className="py-12 flex flex-col items-center justify-center gap-3 text-[var(--text-muted)]">
-              <Loader2 className="w-6 h-6 animate-spin text-[var(--brand-plex)]" />
-              <span className="text-sm">{t('modalPlexServer.loading')}</span>
-            </div>
+            <SkeletonStatus label={t('modalPlexServer.loading')} className="space-y-4">
+              {/* Mode switch, then one row per detected server. */}
+              <Bone className="h-9 w-full rounded-xl" />
+              {Array.from({ length: 3 }, (_, i) => (
+                <div key={i} className="p-3 rounded-xl border border-[var(--glass-border)]">
+                  <SkeletonListRow className="" />
+                </div>
+              ))}
+            </SkeletonStatus>
           ) : (
             <>
               {/* Toggle Modos */}

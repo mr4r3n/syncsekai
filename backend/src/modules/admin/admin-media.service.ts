@@ -97,6 +97,7 @@ export class AdminMediaService {
   private async buildMediaList() {
     const mediaDirs = [
       { dir: path.join(process.cwd(), 'uploads', 'covers'), category: 'Anime covers', urlPrefix: '/api/covers' },
+      { dir: path.join(process.cwd(), 'uploads', 'banners'), category: 'Anime banners', urlPrefix: '/api/covers/banners' },
       { dir: path.join(process.cwd(), 'uploads', 'general'), category: 'General', urlPrefix: '/uploads/general' },
     ];
 
@@ -202,7 +203,10 @@ export class AdminMediaService {
           if (stats.isFile() && /\.(webp|jpe?g|png|gif)$/i.test(file)) {
             rawFiles.push({ file, dir, category, urlPrefix, stats });
 
-            if (category === 'Anime covers') {
+            if (category === 'Anime banners') {
+              const id = parseInt(path.parse(file).name.replace('banner_', ''), 10);
+              if (!isNaN(id)) neededAnilistIds.add(id);
+            } else if (category === 'Anime covers') {
               const safeBase = path.parse(file).name;
               if (safeBase.startsWith('al_') || /^\d+$/.test(safeBase)) {
                 const id = parseInt(safeBase.replace('al_', ''), 10);
@@ -247,7 +251,12 @@ export class AdminMediaService {
           ? 'image/jpeg'
           : 'application/octet-stream';
       const safeBase = path.parse(file).name;
-      const url = category === 'Anime covers' ? `/api/covers/${safeBase}` : `${urlPrefix}/${file}`;
+      const url =
+        category === 'Anime covers'
+          ? `/api/covers/${safeBase}`
+          : category === 'Anime banners'
+          ? `${urlPrefix}/${safeBase.replace('banner_', '')}`
+          : `${urlPrefix}/${file}`;
 
       let anilistId: number | null = null;
       let malId: number | null = null;
@@ -257,7 +266,20 @@ export class AdminMediaService {
       let usageCount = 0;
       let isOrphan = false;
 
-      if (category === 'Anime covers') {
+      if (category === 'Anime banners') {
+        // Banners are saved when someone's statistics show the anime: a cache, never orphaned while readable.
+        const id = parseInt(safeBase.replace('banner_', ''), 10);
+        if (!isNaN(id)) {
+          anilistId = id;
+          const meta = metaMap.get(id);
+          titleEnglish = meta?.english || null;
+          titleRomaji = meta?.romaji || anilistUsage.get(id)?.mappingTitle || null;
+          malId = meta?.malId || null;
+          plexTitles = Array.from(anilistUsage.get(id)?.plexTitles ?? []);
+        }
+        usageCount = 1;
+        isOrphan = stats.size === 0;
+      } else if (category === 'Anime covers') {
         if (safeBase.startsWith('al_') || /^\d+$/.test(safeBase)) {
           const id = parseInt(safeBase.replace('al_', ''), 10);
           if (!isNaN(id)) {
@@ -372,6 +394,7 @@ export class AdminMediaService {
     const safeName = path.basename(filename);
     const possiblePaths = [
       path.join(process.cwd(), 'uploads', 'covers', safeName),
+      path.join(process.cwd(), 'uploads', 'banners', safeName),
       path.join(process.cwd(), 'uploads', 'general', safeName),
     ];
 

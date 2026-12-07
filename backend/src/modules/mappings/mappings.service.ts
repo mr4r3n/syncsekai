@@ -5,8 +5,10 @@ import { KitsuService } from '../kitsu/kitsu.service';
 import { anilistCoverUrl } from '../covers/covers.service';
 import { MappingSource, Prisma } from '@prisma/client';
 import { decodeHtmlEntities } from '../../common/text/decode-html-entities';
+import { episodeRangeOrder, episodeRangeWhere, parseEpisodeRange, trackerEpisode } from './episode-range';
+import { CommunityMappingService } from './community-mapping.service';
 
-export type MappingsFilter = 'ALL' | 'APPROVED' | 'PENDING' | 'GLOBAL' | 'USER';
+export type MappingsFilter = 'ALL' | 'APPROVED' | 'PENDING' | 'GLOBAL' | 'USER' | 'AUTO';
 export interface MappingsPageQuery {
   page: number;
   limit: number;
@@ -20,6 +22,8 @@ const FILTERS: Record<MappingsFilter, Prisma.TitleMappingWhereInput> = {
   PENDING: { isApproved: false },
   GLOBAL: { isGlobal: true },
   USER: { isGlobal: false },
+  // Made by the pipeline (AniList search or community consensus), not by hand: the automatic mapping log.
+  AUTO: { isManual: false, source: { in: ['AUTO', 'COMMUNITY'] } },
 };
 
 /** Query string of the mappings lists, clamped (page >= 1, 1..100 per page, known filters). */
@@ -41,6 +45,7 @@ export class MappingsService {
     private prisma: PrismaService,
     private anilistService: AnilistService,
     private kitsuService: KitsuService,
+    private communityMappingService: CommunityMappingService,
   ) {}
 
   async getUserMappings(userId: string) {
@@ -63,7 +68,10 @@ export class MappingsService {
       mappingId?: string;
       plexTitle: string;
       plexSeason?: number;
-      anilistMediaId: number;
+      episodeStart?: number | null;
+      episodeEnd?: number | null;
+      /** None when the anime was only found on Kitsu and Kitsu does not know its AniList entry. */
+      anilistMediaId?: number | null;
       anilistTitle: string;
       malMediaId?: number;
       malTitle?: string;
@@ -75,6 +83,9 @@ export class MappingsService {
   ) {
     const season = data.plexSeason !== undefined ? Number(data.plexSeason) : 1;
     const plexTitle = decodeHtmlEntities((data.plexTitle || '').trim());
+    const parsed = parseEpisodeRange(data.episodeStart, data.episodeEnd);
+    if (typeof parsed === 'string') throw new BadRequestException(parsed);
+    let range = parsed;
 
     if (data.mappingId) {
       const existing = await this.prisma.titleMapping.findUnique({
@@ -84,25 +95,32 @@ export class MappingsService {
       if (!existing) {
         throw new NotFoundException('Mapping not found.');
       }
+      // An editor that does not send the range (the admin's) keeps the one the mapping has.
+      if (data.episodeStart === undefined && data.episodeEnd === undefined) {
+        range = { episodeStart: existing.episodeStart, episodeEnd: existing.episodeEnd };
+      }
 
       // If the mapping is global and the requester is not an admin, they cannot modify the global one.
       // Instead, a private variant is forked for their own account.
       if (existing.isGlobal && !isAdmin) {
         return this.prisma.titleMapping.upsert({
           where: {
-            userId_plexTitle_plexSeason: {
+            userId_plexTitle_plexSeason_episodeStart: {
               userId,
               plexTitle,
               plexSeason: season,
+              episodeStart: range.episodeStart,
             },
           },
           update: {
-            anilistMediaId: data.anilistMediaId,
+            anilistMediaId: data.anilistMediaId || null,
             anilistTitle: data.anilistTitle,
             malMediaId: data.malMediaId || null,
             malTitle: data.malTitle || null,
             kitsuMediaId: data.kitsuMediaId || null,
             kitsuTitle: data.kitsuTitle || null,
+            episodeStart: range.episodeStart,
+            episodeEnd: range.episodeEnd,
             isApproved: true,
             isManual: true,
             isGlobal: false,
@@ -113,12 +131,14 @@ export class MappingsService {
             userId,
             plexTitle,
             plexSeason: season,
-            anilistMediaId: data.anilistMediaId,
+            anilistMediaId: data.anilistMediaId || null,
             anilistTitle: data.anilistTitle,
             malMediaId: data.malMediaId || null,
             malTitle: data.malTitle || null,
             kitsuMediaId: data.kitsuMediaId || null,
             kitsuTitle: data.kitsuTitle || null,
+            episodeStart: range.episodeStart,
+            episodeEnd: range.episodeEnd,
             isApproved: true,
             isManual: true,
             isGlobal: false,
@@ -133,12 +153,13 @@ export class MappingsService {
       }
 
       // If the title or season changed, check whether another mapping already has that combination
-      if (existing.plexTitle !== plexTitle || existing.plexSeason !== season) {
+      if (existing.plexTitle !== plexTitle || existing.plexSeason !== season || existing.episodeStart !== range.episodeStart) {
         const duplicate = await this.prisma.titleMapping.findFirst({
           where: {
             userId: existing.userId,
             plexTitle: { equals: plexTitle, mode: 'insensitive' },
             plexSeason: season,
+            episodeStart: range.episodeStart,
             NOT: { id: data.mappingId },
           },
         });
@@ -154,12 +175,14 @@ export class MappingsService {
         data: {
           plexTitle,
           plexSeason: season,
-          anilistMediaId: data.anilistMediaId,
+          anilistMediaId: data.anilistMediaId || null,
           anilistTitle: data.anilistTitle,
           malMediaId: data.malMediaId || null,
           malTitle: data.malTitle || null,
           kitsuMediaId: data.kitsuMediaId || null,
           kitsuTitle: data.kitsuTitle || null,
+          episodeStart: range.episodeStart,
+          episodeEnd: range.episodeEnd,
           isApproved: true,
           isManual: true,
           source: MappingSource.MANUAL,
@@ -170,19 +193,22 @@ export class MappingsService {
 
     return this.prisma.titleMapping.upsert({
       where: {
-        userId_plexTitle_plexSeason: {
+        userId_plexTitle_plexSeason_episodeStart: {
           userId,
           plexTitle,
           plexSeason: data.plexSeason || 1,
+          episodeStart: range.episodeStart,
         },
       },
       update: {
-        anilistMediaId: data.anilistMediaId,
+        anilistMediaId: data.anilistMediaId || null,
         anilistTitle: data.anilistTitle,
         malMediaId: data.malMediaId || null,
         malTitle: data.malTitle || null,
         kitsuMediaId: data.kitsuMediaId || null,
         kitsuTitle: data.kitsuTitle || null,
+        episodeStart: range.episodeStart,
+        episodeEnd: range.episodeEnd,
         isApproved: true,
         isManual: true,
         source: MappingSource.MANUAL,
@@ -192,12 +218,14 @@ export class MappingsService {
         userId,
         plexTitle,
         plexSeason: data.plexSeason || 1,
-        anilistMediaId: data.anilistMediaId,
+        anilistMediaId: data.anilistMediaId || null,
         anilistTitle: data.anilistTitle,
         malMediaId: data.malMediaId || null,
         malTitle: data.malTitle || null,
         kitsuMediaId: data.kitsuMediaId || null,
         kitsuTitle: data.kitsuTitle || null,
+        episodeStart: range.episodeStart,
+        episodeEnd: range.episodeEnd,
         isApproved: true,
         isManual: true,
         source: MappingSource.MANUAL,
@@ -241,6 +269,15 @@ export class MappingsService {
       where: { id: mappingId },
       data: { isApproved: true, confidenceScore: 1.0 },
     });
+  }
+
+  /** Every pending mapping of the user, approved at once (global ones stay the admins'). */
+  async approveAllPending(userId: string) {
+    const { count } = await this.prisma.titleMapping.updateMany({
+      where: { userId, isApproved: false, isGlobal: false },
+      data: { isApproved: true, confidenceScore: 1.0 },
+    });
+    return { approved: count };
   }
 
   async toggleGlobal(userId: string, mappingId: string, isAdmin: boolean) {
@@ -292,7 +329,7 @@ export class MappingsService {
       ? [{ updatedAt: 'desc' }, { id: 'asc' }]
       : [{ isGlobal: 'desc' }, { updatedAt: 'desc' }, { id: 'asc' }];
 
-    const [rows, total, all, approved, global] = await this.prisma.$transaction([
+    const [rows, total, all, approved, global, auto] = await this.prisma.$transaction([
       this.prisma.titleMapping.findMany({
         where,
         orderBy,
@@ -306,6 +343,7 @@ export class MappingsService {
       this.prisma.titleMapping.count({ where: base }),
       this.prisma.titleMapping.count({ where: { ...base, isApproved: true } }),
       this.prisma.titleMapping.count({ where: { ...base, isGlobal: true } }),
+      this.prisma.titleMapping.count({ where: { ...base, ...FILTERS.AUTO } }),
     ]);
 
     return {
@@ -316,7 +354,94 @@ export class MappingsService {
       total,
       page: q.page,
       limit: q.limit,
-      counts: { all, approved, pending: all - approved, global, user: all - global },
+      counts: { all, approved, pending: all - approved, global, user: all - global, auto },
+    };
+  }
+
+  /**
+   * What a scrobble of this title would sync to, without writing anything: the same order as the
+   * pipeline (scrobble-pipeline.service.ts, step 1) — the user's range, a split season with no
+   * range for the episode, a global mapping, community consensus, then the AniList top match.
+   * Keep both in step when the pipeline order changes.
+   */
+  async resolvePreview(userId: string, rawTitle: unknown, rawSeason: unknown, rawEpisode: unknown) {
+    const title = typeof rawTitle === 'string' ? rawTitle.trim().slice(0, 200) : '';
+    if (!title) throw new BadRequestException('A title is required.');
+    const toPositive = (v: unknown) => {
+      const n = v === undefined || v === '' ? 1 : Number(v);
+      if (!Number.isInteger(n) || n < 1 || n > 10000) throw new BadRequestException('Season and episode must be whole numbers from 1.');
+      return n;
+    };
+    const season = toPositive(rawSeason);
+    const episode = toPositive(rawEpisode);
+
+    const sameSeason = { plexTitle: { equals: title, mode: 'insensitive' as const }, plexSeason: season };
+    const fromMapping = (via: 'USER' | 'GLOBAL', m: any) => ({
+      via,
+      mappingId: m.id,
+      anilistMediaId: m.anilistMediaId,
+      anilistTitle: m.anilistTitle,
+      malMediaId: m.malMediaId,
+      trackerEpisode: trackerEpisode(episode, m),
+      held: !m.isApproved,
+    });
+
+    const own = await this.prisma.titleMapping.findFirst({
+      where: { userId, ...sameSeason, ...episodeRangeWhere(episode) },
+      orderBy: episodeRangeOrder,
+    });
+    let result: any;
+    if (own) result = fromMapping('USER', own);
+    else if (await this.prisma.titleMapping.findFirst({ where: { userId, ...sameSeason }, select: { id: true } })) {
+      result = { via: 'OUT_OF_RANGE', held: true };
+    } else {
+      const global = await this.prisma.titleMapping.findFirst({
+        where: { isGlobal: true, ...sameSeason, ...episodeRangeWhere(episode) },
+        orderBy: episodeRangeOrder,
+      });
+      if (global) result = fromMapping('GLOBAL', global);
+    }
+
+    if (!result) {
+      const settings = await this.prisma.userSettings.findUnique({ where: { userId }, select: { autoApproveMappings: true } });
+      // A new mapping (community or search) is held when the user approves mappings by hand.
+      const held = !(settings?.autoApproveMappings ?? true);
+      const consensus = await this.communityMappingService.findConsensus(title, season);
+      if (consensus) {
+        result = {
+          via: 'COMMUNITY',
+          anilistMediaId: consensus.anilistMediaId,
+          anilistTitle: consensus.anilistTitle,
+          malMediaId: consensus.malMediaId,
+          trackerEpisode: episode,
+          held,
+        };
+      } else {
+        let match: any = null;
+        try {
+          match = (await this.anilistService.searchAnime(title, season))?.[0] ?? null;
+        } catch (e: any) {
+          this.logger.warn(`Resolve preview search failed for "${title}": ${e.message}`);
+        }
+        result = match
+          ? {
+              via: 'SEARCH',
+              anilistMediaId: match.id,
+              anilistTitle: match.title?.romaji || match.title?.english || match.title?.native || null,
+              malMediaId: match.idMal || null,
+              trackerEpisode: episode,
+              held,
+            }
+          : { via: 'NONE', held: false };
+      }
+    }
+
+    return {
+      title,
+      season,
+      episode,
+      ...result,
+      coverImage: result.anilistMediaId ? anilistCoverUrl(result.anilistMediaId, result.anilistTitle || title) : null,
     };
   }
 
@@ -336,10 +461,12 @@ export class MappingsService {
     this.logger.log(`Searching Kitsu as a fallback for "${query}"`);
     try {
       const kitsuItems = await this.kitsuService.searchAnime(query, 10);
+      // `id` is the AniList id, as in AniList's own results: never the Kitsu id, which the mapping
+      // would then store as AniList's (a Kitsu id as "AniList #51012", syncing nothing on AniList).
       return (kitsuItems || []).map((item) => ({
-        id: item.kitsuId,
+        id: item.anilistId,
         kitsuId: item.kitsuId,
-        idMal: null,
+        idMal: item.malId,
         title: {
           romaji: item.romajiTitle || item.title,
           english: item.englishTitle || item.title,
@@ -375,13 +502,16 @@ export class MappingsService {
       const malMediaId = item.malMediaId ? Number(item.malMediaId) : null;
       const malTitle = item.malTitle ? String(item.malTitle).trim() : null;
       const isGlobal = isAdmin && Boolean(item.isGlobal);
+      const range = parseEpisodeRange(item.episodeStart, item.episodeEnd);
+      if (typeof range === 'string') continue;
 
       await this.prisma.titleMapping.upsert({
         where: {
-          userId_plexTitle_plexSeason: {
+          userId_plexTitle_plexSeason_episodeStart: {
             userId,
             plexTitle,
             plexSeason,
+            episodeStart: range.episodeStart,
           },
         },
         update: {
@@ -394,11 +524,13 @@ export class MappingsService {
           isManual: true,
           isGlobal,
           source: MappingSource.IMPORT,
+          episodeEnd: range.episodeEnd,
         },
         create: {
           userId,
           plexTitle,
           plexSeason,
+          ...range,
           anilistMediaId,
           anilistTitle,
           malMediaId,

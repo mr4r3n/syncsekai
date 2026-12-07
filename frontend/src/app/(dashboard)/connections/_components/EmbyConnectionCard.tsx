@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ToastProvider';
 import { useI18n } from '@/i18n/I18nProvider';
+import { maskWebhookUrl } from '@/lib/maskSecret';
+import { RevealToggle } from '@/components/RevealToggle';
 import {
   BookOpen,
   KeyRound,
@@ -51,6 +53,7 @@ export function EmbyConnectionCard({
   const { showToast } = useToast();
   const { t } = useI18n();
   const [copiedEmbyWebhook, setCopiedEmbyWebhook] = useState(false);
+  const [webhookRevealed, setWebhookRevealed] = useState(false);
 
   const handleDisconnectEmby = async () => {
     if (!confirm(t('connections.confirmDisconnectEmby'))) return;
@@ -311,9 +314,10 @@ export function EmbyConnectionCard({
             <div className="flex items-center gap-2">
               <input
                 readOnly
-                value={getDisplayEmbyWebhookUrl()}
-                className="flex-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[6px] px-3 py-2 text-xs font-mono text-[var(--text-primary)] outline-none select-all"
+                value={webhookRevealed ? getDisplayEmbyWebhookUrl() : maskWebhookUrl(getDisplayEmbyWebhookUrl())}
+                className="flex-1 min-w-0 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[6px] px-3 py-2 text-xs font-mono text-[var(--text-primary)] outline-none select-all"
               />
+              <RevealToggle revealed={webhookRevealed} onToggle={() => setWebhookRevealed((v) => !v)} />
               <button
                 onClick={copyEmbyWebhookUrl}
                 className="btn-secondary"

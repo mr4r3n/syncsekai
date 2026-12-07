@@ -24,11 +24,11 @@ export function ConnectionsHeader({
     <div className="relative sm:sticky sm:top-16 z-20 w-full px-4 sm:px-6 md:px-8 py-3.5 sm:py-4 border-b border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-xl shadow-sm space-y-2">
       <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[var(--text-primary)] font-heading">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="whitespace-nowrap text-lg sm:text-xl font-bold tracking-tight text-[var(--text-primary)] font-heading">
               {t('connections.title')}
             </h1>
-            <span className="badge-status-success">
+            <span className="badge-status-success whitespace-nowrap shrink-0">
               ● {activeServicesCount} {t('connections.activeServices')}
             </span>
           </div>

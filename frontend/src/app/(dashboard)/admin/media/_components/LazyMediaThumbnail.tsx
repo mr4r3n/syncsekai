@@ -119,7 +119,7 @@ function LazyMediaThumbnail({
       )}
 
       {/* Status Badge: Orphan vs In Use */}
-      {item.category === t('admin.animeCovers') && (
+      {item.category === 'Anime covers' && (
         <div className="absolute top-1.5 left-1.5 z-10">
           {item.isOrphan ? (
             <span className="px-1.5 py-0.5 rounded-[4px] bg-amber-500/90 text-zinc-950 font-bold text-[8px] font-mono shadow-xs backdrop-blur-xs flex items-center gap-0.5" title={t('admin.orphanTooltip')}>

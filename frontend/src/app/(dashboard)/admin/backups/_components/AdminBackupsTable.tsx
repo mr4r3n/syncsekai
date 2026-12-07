@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useI18n } from '@/i18n/I18nProvider';
+import { SkeletonStatus, SkeletonTable } from '@/components/Skeletons';
 
 interface AdminBackupsTableProps {
   backupFilter: 'ALL' | 'DATABASE' | 'FULL_SYSTEM';
@@ -83,10 +84,9 @@ export function AdminBackupsTable({
       </div>
 
       {loading ? (
-        <div className="py-16 flex flex-col items-center justify-center gap-3 text-[var(--text-muted)]">
-          <Loader2 className="w-7 h-7 animate-spin text-[var(--accent-text)]" />
-          <span className="text-xs font-mono">{t('backups.loadingBackups')}</span>
-        </div>
+        <SkeletonStatus label={t('backups.loadingBackups')} className="overflow-x-auto">
+          <SkeletonTable cols={5} rows={4} />
+        </SkeletonStatus>
       ) : backups.length === 0 ? (
         <div className="py-16 text-center space-y-3">
           <div className="w-12 h-12 rounded-full bg-[var(--accent-primary)]/10 border border-[var(--accent-primary)]/20 text-[var(--accent-text)] flex items-center justify-center mx-auto">

@@ -233,9 +233,7 @@ export function HistoryList({
                           loading="lazy"
                           onError={(e) => {
                             e.currentTarget.onerror = null;
-                            e.currentTarget.src = item.anilistMediaId
-                              ? `https://img.anili.st/media/${item.anilistMediaId}`
-                              : 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/default.jpg';
+                            e.currentTarget.src = 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/default.jpg';
                           }}
                           className="w-9 h-12 rounded-[var(--radius-sm)] object-cover border border-[var(--border-subtle)] bg-[var(--bg-app)]"
                         />

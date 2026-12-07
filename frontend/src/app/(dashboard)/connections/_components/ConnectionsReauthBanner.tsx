@@ -9,6 +9,9 @@ interface ConnectionsReauthBannerProps {
 
 export function ConnectionsReauthBanner({ hubData }: ConnectionsReauthBannerProps) {
   const { t } = useI18n();
+  const all: string[] = hubData.servicesNeedingReauth || [];
+  const rejected: string[] = hubData.servicesWithRejectedLogin || [];
+  const legacy = all.filter((s) => !rejected.includes(s));
 
   return (
     <div className="p-4 sm:p-5 rounded-2xl border border-rose-500/30 bg-gradient-to-r from-rose-500/10 via-amber-500/10 to-transparent flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg animate-in fade-in">
@@ -23,8 +26,14 @@ export function ConnectionsReauthBanner({ hubData }: ConnectionsReauthBannerProp
               {t('connections.reauthServicesCount', { n: hubData.reconnectionRequiredCount })}
             </span>
           </h3>
-          <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
-            {t('connections.reauthBannerPrefix', { trackers: hubData.servicesNeedingReauth?.join(', ') || '' })}{' '}<strong>&quot;{t('connections.reconnect')}&quot;</strong>{' '}{t('connections.onCardsBelow')}</p>
+          {rejected.length > 0 && (
+            <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
+              {t('connections.reauthRejectedBanner', { trackers: rejected.join(', ') })}{' '}<strong>&quot;{t('connections.reconnect')}&quot;</strong>{' '}{t('connections.onCardsBelow')}</p>
+          )}
+          {(legacy.length > 0 || rejected.length === 0) && (
+            <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
+              {t('connections.reauthBannerPrefix', { trackers: (legacy.length > 0 ? legacy : all).join(', ') })}{' '}<strong>&quot;{t('connections.reconnect')}&quot;</strong>{' '}{t('connections.onCardsBelow')}</p>
+          )}
         </div>
       </div>
     </div>

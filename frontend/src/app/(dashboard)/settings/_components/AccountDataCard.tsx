@@ -1,5 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { User, Clock, CheckCircle2, Mail, Loader2, Save, Pencil, X } from 'lucide-react';
+import { maskSecret } from '@/lib/maskSecret';
+import { RevealToggle } from '@/components/RevealToggle';
 
 interface AccountDataCardProps {
   handleSaveAccount: (e: React.FormEvent) => Promise<boolean | void> | boolean | void;
@@ -29,6 +31,7 @@ export function AccountDataCard({
   t,
 }: AccountDataCardProps) {
   const [editing, setEditing] = useState(false);
+  const [tokenRevealed, setTokenRevealed] = useState(false);
   const firstInputRef = useRef<HTMLInputElement>(null);
 
   const handleStartEditing = () => {
@@ -127,15 +130,23 @@ export function AccountDataCard({
             </div>
           )}
 
-          {/* User Token Info */}
-          <div className="p-3.5 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-1">
-            <div className="flex items-center justify-between text-xs font-mono">
-              <span className="text-[var(--text-muted)]">{t('settings.privateUserToken')}</span>
-              <span className="text-[var(--text-primary)] font-bold">{userProfile?.userToken}</span>
-            </div>
-            <p className="text-[10.5px] text-[var(--text-muted)]">{t('settings.permanentSessionId')}</p>
-          </div>
         </fieldset>
+
+        {/* User Token Info */}
+        <div className="p-3.5 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-1">
+          <div className="flex items-center justify-between gap-2 text-xs font-mono">
+            <span className="text-[var(--text-muted)]">{t('settings.privateUserToken')}</span>
+            <span className="flex items-center gap-2 min-w-0">
+              <span className="text-[var(--text-primary)] font-bold truncate">
+                {userProfile?.userToken && (tokenRevealed ? userProfile.userToken : maskSecret(userProfile.userToken))}
+              </span>
+              {userProfile?.userToken && (
+                <RevealToggle revealed={tokenRevealed} onToggle={() => setTokenRevealed((v) => !v)} />
+              )}
+            </span>
+          </div>
+          <p className="text-[10.5px] text-[var(--text-muted)]">{t('settings.permanentSessionId')}</p>
+        </div>
 
         <div className="flex flex-col sm:flex-row justify-end gap-2 pt-4">
           {!editing ? (

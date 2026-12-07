@@ -26,13 +26,13 @@ export function BackupCodesCard({
     <>
               {/* CARD 3: EMERGENCY RECOVERY CODES */}
               <div className="glass-card p-6 sm:p-7 space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
                   <div className="flex items-center gap-3.5">
                     <div className="w-10 h-10 rounded-[6px] bg-[var(--nav-active-bg)] text-[var(--nav-active-text)] border border-[var(--nav-active-border)] flex items-center justify-center font-bold">
                       <FileText className="w-5 h-5 text-amber-400" />
                     </div>
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <h2 className="text-base font-bold text-[var(--text-primary)] font-heading">{t('security.emergencyCodes')}</h2>
                         {backupStatus?.hasBackupCodes ? (
                           <span className="badge-status-success font-mono text-[10.5px]">
@@ -45,22 +45,6 @@ export function BackupCodesCard({
                       <p className="text-xs text-[var(--text-secondary)]">{t('security.emergencyCodesDesc')}</p>
                     </div>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={handleStartGenerateBackup}
-                    disabled={generatingBackup || loadingBackupStatus}
-                    className="btn-primary text-xs self-start sm:self-auto shrink-0"
-                  >
-                    {generatingBackup ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Key className="w-3.5 h-3.5" />
-                    )}
-                    <span>
-                      {backupStatus?.hasBackupCodes ? t('security.regenerateCodes') : t('security.generateEmergencyCodes')}
-                    </span>
-                  </button>
                 </div>
 
                 <div className="p-4 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-3">
@@ -75,6 +59,21 @@ export function BackupCodesCard({
                     </div>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={handleStartGenerateBackup}
+                  disabled={generatingBackup || loadingBackupStatus}
+                  className="btn-primary text-xs w-full justify-center"
+                >
+                  {generatingBackup ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Key className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {backupStatus?.hasBackupCodes ? t('security.regenerateCodes') : t('security.generateEmergencyCodes')}
+                  </span>
+                </button>
               </div>
     </>
   );

@@ -71,10 +71,11 @@ export function HistoryPace({
       <div className="xl:col-span-4 space-y-4">
         <div className="glass-card p-5 sm:p-6 space-y-4">
           {/* HEADER WITH MONTH VS RANGE TOGGLE */}
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--glass-border)]">
+          {/* Wraps as whole blocks on narrow screens: neither the title nor a button breaks inside. */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--glass-border)]">
             <div className="flex items-center gap-2">
               <Calendar className="w-4 h-4 text-[var(--color-brand-primary,#FF634A)]" />
-              <h3 className="text-sm font-bold text-[var(--text-primary)] font-heading">{t('history.viewingPace')}</h3>
+              <h3 className="text-sm font-bold text-[var(--text-primary)] font-heading whitespace-nowrap">{t('history.viewingPace')}</h3>
             </div>
 
             {/* MODE TOGGLE WITH SYNCSEKAI BUTTON STYLING */}
@@ -85,7 +86,7 @@ export function HistoryPace({
                   setDateFilterMode('month');
                   setOpenPicker(null);
                 }}
-                className={`px-3 py-1 rounded-[4px] text-xs font-semibold transition-all cursor-pointer ${
+                className={`px-3 py-1 rounded-[4px] text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                   dateFilterMode === 'month'
                     ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold shadow-xs'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -96,7 +97,7 @@ export function HistoryPace({
                 onClick={() => {
                   setDateFilterMode('range');
                 }}
-                className={`px-3 py-1 rounded-[4px] text-xs font-semibold transition-all cursor-pointer ${
+                className={`px-3 py-1 rounded-[4px] text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                   dateFilterMode === 'range'
                     ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] font-bold shadow-xs'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'

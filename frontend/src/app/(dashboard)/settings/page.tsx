@@ -9,32 +9,27 @@ import { useUnsavedChanges } from '@/components/UnsavedChangesProvider';
 import { useI18n } from '@/i18n/I18nProvider';
 import {
   User,
-  Loader2,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import type { ThemeSwatch } from './_components/types';
 import { normalizePalette, THEME_SWATCHES } from './_components/constants';
-import { AvatarCard } from './_components/AvatarCard';
-import { AccountStatusCard } from './_components/AccountStatusCard';
+import { ProfileHeader } from './_components/ProfileHeader';
 import { AccountDataCard } from './_components/AccountDataCard';
 import { ThemeSwatchesCard } from './_components/ThemeSwatchesCard';
-import { ViewingStatsSection } from './_components/ViewingStatsSection';
 import { useNow } from '@/lib/useNow';
+import { Bone, SkeletonCard, SkeletonField, SkeletonStatus } from '@/components/Skeletons';
 
-export type { ThemeSwatch };
-export { normalizePalette, THEME_SWATCHES };
 
 export default function SettingsPage() {
   const router = useRouter();
   const { isCollapsed } = useSidebar();
   const { showToast } = useToast();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const now = useNow();
   const { setDirty, registerSaveHandler } = useUnsavedChanges();
 
   const [loading, setLoading] = useState(true);
   const [userProfile, setUserProfile] = useState<any>(null);
-  const [userStats, setUserStats] = useState<any>(null);
 
   // Tema & Apariencia (Swatches)
   const [selectedThemeId, setSelectedThemeId] = useState<string>('sync');
@@ -129,14 +124,6 @@ export default function SettingsPage() {
       setSelectedThemeId(themeId);
       document.documentElement.setAttribute('data-palette', currentPalette);
       document.documentElement.setAttribute('data-theme', currentMode);
-
-      // Load user viewing stats
-      try {
-        const stats = await api.catalog.getUserStats();
-        setUserStats(stats);
-      } catch {
-        // Silent if no data yet
-      }
     } catch (e: any) {
       showToast(`${t('settings.loadProfileError')} ` + e.message, 'error');
     } finally {
@@ -371,61 +358,80 @@ export default function SettingsPage() {
       {/* CONTENIDO PRINCIPAL */}
       <main className="w-full px-4 sm:px-6 md:px-8 py-8 space-y-8 min-w-0">
         {loading ? (
-          <div className="py-32 flex flex-col items-center justify-center gap-3">
-            <Loader2 className="w-8 h-8 animate-spin text-[var(--accent-text)]" />
-            <span className="text-xs font-mono text-[var(--text-muted)]">{t('settings.loadingProfile')}</span>
-          </div>
+          <SkeletonStatus label={t('settings.loadingProfile')} className="space-y-6">
+            {/* Profile header: banner card with the photo, name and status pills. */}
+            <div className="glass-card min-h-[220px] p-4 sm:p-5 flex items-end gap-3">
+              <Bone className="w-20 h-20 sm:w-24 sm:h-24 rounded-full shrink-0" />
+              <div className="flex-1 space-y-2">
+                <Bone className="h-5 w-36" />
+                <Bone className="h-3 w-48 max-w-full" />
+              </div>
+              <div className="flex flex-col items-end sm:flex-row gap-1.5">
+                <Bone className="h-7 w-20 rounded-full" />
+                <Bone className="h-7 w-24 rounded-full" />
+                <Bone className="h-7 w-20 rounded-full" />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <SkeletonCard icon={false} className="p-6 sm:p-7 space-y-6 lg:col-span-7">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <SkeletonField />
+                  <SkeletonField />
+                </div>
+                <SkeletonField />
+                <Bone className="h-9 w-40 ml-auto" />
+              </SkeletonCard>
+              <SkeletonCard icon={false} className="p-6 sm:p-7 space-y-4 lg:col-span-5">
+                <div className="flex flex-wrap gap-3 pt-2">
+                  {Array.from({ length: 8 }, (_, i) => (
+                    <Bone key={i} className="w-11 h-11 rounded-full" />
+                  ))}
+                </div>
+              </SkeletonCard>
+            </div>
+          </SkeletonStatus>
         ) : (
           <div className="space-y-6">
+            <ProfileHeader
+              userProfile={userProfile}
+              locale={locale}
+              fileInputRef={fileInputRef}
+              handleFileInputChange={handleFileInputChange}
+              handleFileDrop={handleFileDrop}
+              isDragOver={isDragOver}
+              setIsDragOver={setIsDragOver}
+              avatarUrl={avatarUrl}
+              newPreview={newPreview}
+              uploadingAvatar={uploadingAvatar}
+              presetAvatars={presetAvatars}
+              pendingPreset={pendingPreset}
+              pendingFile={pendingFile}
+              handleChoosePreset={handleChoosePreset}
+              isAvatarDirty={isAvatarDirty}
+              handleDiscardAvatar={handleDiscardAvatar}
+              handleSaveAvatar={handleSaveAvatar}
+              t={t}
+            />
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            
-            {/* COLUMNA IZQUIERDA: AVATAR INTERACTIVO UNIFICADO & ROL (7 COLS) */}
-            <div className="lg:col-span-7 space-y-6">
-              <AvatarCard
-                fileInputRef={fileInputRef}
-                handleFileInputChange={handleFileInputChange}
-                handleFileDrop={handleFileDrop}
-                isDragOver={isDragOver}
-                setIsDragOver={setIsDragOver}
-                avatarUrl={avatarUrl}
-                newPreview={newPreview}
-                uploadingAvatar={uploadingAvatar}
-                presetAvatars={presetAvatars}
-                pendingPreset={pendingPreset}
-                pendingFile={pendingFile}
-                handleChoosePreset={handleChoosePreset}
-                isAvatarDirty={isAvatarDirty}
-                handleDiscardAvatar={handleDiscardAvatar}
-                handleSaveAvatar={handleSaveAvatar}
-                t={t}
-              />
-              <AccountStatusCard userProfile={userProfile} t={t} />
+              <div className="lg:col-span-7">
+                <AccountDataCard
+                  handleSaveAccount={handleSaveAccount}
+                  username={username}
+                  setUsername={setUsername}
+                  daysRemaining={daysRemaining}
+                  email={email}
+                  setEmail={setEmail}
+                  accountPassword={accountPassword}
+                  setAccountPassword={setAccountPassword}
+                  userProfile={userProfile}
+                  savingAccount={savingAccount}
+                  t={t}
+                />
+              </div>
+              <div className="lg:col-span-5">
+                <ThemeSwatchesCard selectedThemeId={selectedThemeId} handleSelectTheme={handleSelectTheme} t={t} />
+              </div>
             </div>
-
-            {/* COLUMNA DERECHA: DATOS DE CUENTA & RESUMEN (5 COLS) */}
-            <div className="lg:col-span-5 space-y-6">
-              <AccountDataCard
-                handleSaveAccount={handleSaveAccount}
-                username={username}
-                setUsername={setUsername}
-                daysRemaining={daysRemaining}
-                email={email}
-                setEmail={setEmail}
-                accountPassword={accountPassword}
-                setAccountPassword={setAccountPassword}
-                userProfile={userProfile}
-                savingAccount={savingAccount}
-                t={t}
-              />
-              <ThemeSwatchesCard
-                selectedThemeId={selectedThemeId}
-                handleSelectTheme={handleSelectTheme}
-                t={t}
-              />
-            </div>
-          </div>
-
-            <ViewingStatsSection userStats={userStats} t={t} />
           </div>
         )}
       </main>

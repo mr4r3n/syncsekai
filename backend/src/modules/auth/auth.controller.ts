@@ -144,6 +144,7 @@ export class AuthController {
       twoFactorEnabled: user.twoFactorEnabled,
       twoFactorType: user.twoFactorType || 'NONE',
       hasPassword: Boolean(user.passwordHash),
+      createdAt: user.createdAt,
       googleId: user.googleId,
       discordId: user.discordId,
       settings: user.settings,

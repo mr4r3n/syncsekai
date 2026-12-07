@@ -5,6 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import axios from 'axios';
 import { withTrackerPriority } from '../../common/http/tracker-gate';
 import { SyncStatus } from '@prisma/client';
+import { buildFailureInbox, Tracker, TRACKERS } from '../../common/failure-inbox';
 
 /** Panel metrics: summary, charts, activity heatmap, genres and failures. */
 @Injectable()
@@ -1017,6 +1018,63 @@ export class MetricsService implements OnModuleInit {
       this.logger.error(`Error computing anime genres: ${err.message}`);
       return { genres: [], totalEntries: 0, topGenres: [] };
     }
+  }
+
+  /**
+   * The administrator's inbox of sync failures of the last 45 days: one problem per user, anime and
+   * tracker with its cause, which ones a later sync already fixed, and which tracker looks down.
+   * Grouping and the rules are in common/failure-inbox.ts (check-failure-inbox.ts).
+   */
+  async getFailureInbox() {
+    const since = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000);
+    const statusOf: Record<Tracker, 'anilistStatus' | 'malStatus' | 'kitsuStatus'> = { AniList: 'anilistStatus', MAL: 'malStatus', Kitsu: 'kitsuStatus' };
+    const failedWhere = { OR: TRACKERS.map((t) => ({ [statusOf[t]]: SyncStatus.FAILED })) } as any;
+    const okWhere = { OR: TRACKERS.map((t) => ({ [statusOf[t]]: SyncStatus.SUCCESS })) } as any;
+
+    const rows = await this.prisma.scrobbleHistory.findMany({
+      where: { viewedAt: { gte: since }, ...failedWhere },
+      orderBy: { viewedAt: 'desc' },
+      take: 5000,
+      select: {
+        id: true, userId: true, showTitle: true, seasonNumber: true, episodeNumber: true, viewedAt: true, errorMessage: true,
+        anilistStatus: true, malStatus: true, kitsuStatus: true,
+        user: { select: { username: true } },
+      },
+    });
+    const userIds = [...new Set(rows.map((r) => r.userId))];
+
+    const [successRows, flaggedRows, lastSuccess] = await Promise.all([
+      userIds.length
+        ? this.prisma.scrobbleHistory.findMany({
+            where: { userId: { in: userIds }, viewedAt: { gte: since }, ...okWhere },
+            select: { userId: true, showTitle: true, seasonNumber: true, episodeNumber: true, viewedAt: true, anilistStatus: true, malStatus: true, kitsuStatus: true },
+            take: 20000,
+          })
+        : [],
+      userIds.length
+        ? this.prisma.animeConnection.findMany({ where: { userId: { in: userIds }, reauthRequiredAt: { not: null } }, select: { userId: true, provider: true } })
+        : [],
+      Promise.all(
+        TRACKERS.map((t) =>
+          this.prisma.scrobbleHistory.aggregate({ where: { [statusOf[t]]: SyncStatus.SUCCESS } as any, _max: { viewedAt: true } }),
+        ),
+      ),
+    ]);
+
+    const trackersOf = (r: any, status: SyncStatus): Tracker[] => TRACKERS.filter((t) => r[statusOf[t]] === status);
+    const providerName: Record<string, Tracker> = { ANILIST: 'AniList', MAL: 'MAL', KITSU: 'Kitsu' };
+    return buildFailureInbox({
+      failures: rows.map((r) => ({
+        id: r.id, userId: r.userId, username: r.user?.username ?? 'unknown', showTitle: r.showTitle, seasonNumber: r.seasonNumber || 1,
+        episodeNumber: r.episodeNumber, viewedAt: r.viewedAt, failed: trackersOf(r, SyncStatus.FAILED), errorMessage: r.errorMessage,
+      })),
+      successes: successRows.map((r) => ({
+        userId: r.userId, showTitle: r.showTitle, seasonNumber: r.seasonNumber || 1, episodeNumber: r.episodeNumber, viewedAt: r.viewedAt, ok: trackersOf(r, SyncStatus.SUCCESS),
+      })),
+      flagged: new Set(flaggedRows.map((c) => `${c.userId}:${providerName[c.provider]}`)),
+      lastSuccessAt: Object.fromEntries(TRACKERS.map((t, i) => [t, lastSuccess[i]._max.viewedAt])),
+      now: new Date(),
+    });
   }
 
   /**

@@ -33,6 +33,8 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV PORT=4000
+# Fonts for the PNG stats card (see src/modules/history/card-fonts/png/fonts.conf)
+ENV FONTCONFIG_FILE=/app/dist/src/modules/history/card-fonts/png/fonts.conf
 
 RUN apk add --no-cache openssl libc6-compat
 

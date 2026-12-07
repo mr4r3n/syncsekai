@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { CustomSelect } from '@/components/CustomSelect';
 import { useI18n } from '@/i18n/I18nProvider';
+import { SkeletonStatus, SkeletonThread } from '@/components/Skeletons';
 import { CATEGORY_LABELS, PRIORITY_STYLES, STATUS_STYLES } from './constants';
 
 interface AdminTicketDrawerProps {
@@ -172,10 +173,9 @@ export function AdminTicketDrawer({
         {/* CONVERSATION THREAD + INTERNAL NOTES */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {loadingTicketDetail ? (
-            <div className="p-12 flex flex-col items-center justify-center gap-2">
-              <Loader2 className="w-7 h-7 animate-spin text-[#FF634A]" />
-              <span className="text-xs text-[var(--text-muted)] font-mono">{t('admin.loadingMessages')}</span>
-            </div>
+            <SkeletonStatus label={t('admin.loadingMessages')}>
+              <SkeletonThread messages={3} />
+            </SkeletonStatus>
           ) : (
             activeTicket?.messages?.map((msg: any, idx: number) => {
               const isInternal = msg.isInternalNote;

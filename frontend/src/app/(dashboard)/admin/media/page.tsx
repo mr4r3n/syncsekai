@@ -83,12 +83,10 @@ export default function AdminMediaPage() {
       }
     }
 
-    if (urlCat) {
-      setCategoryFilter(urlCat);
-    } else {
-      const savedCat = localStorage.getItem('plexsync_admin_media_category');
-      if (savedCat) setCategoryFilter(savedCat);
-    }
+    // Categories are the backend's own names; an old saved value (once translated) falls back to all.
+    const known = ['ALL', 'Anime covers', 'Anime banners', 'General'];
+    const cat = urlCat || localStorage.getItem('plexsync_admin_media_category');
+    if (cat && known.includes(cat)) setCategoryFilter(cat);
   }, []);
 
   useEffect(() => {

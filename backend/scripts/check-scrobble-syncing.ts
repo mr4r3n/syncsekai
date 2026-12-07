@@ -13,6 +13,7 @@
  * - The sweep closes only old rows that no live sync holds.
  * - A catalog save the trackers' queue holds for over 15 s answers "still syncing".
  * - A row still syncing cannot be undone: its queued sync would reach the trackers right after.
+ * - A loose episode of a completed anime is not sent to AniList (it would lower the progress), but its rating is.
  */
 import assert from 'node:assert/strict';
 import axios from 'axios';
@@ -71,8 +72,12 @@ const prisma: any = {
 // --- Trackers: AniList answers when the check says so. ---
 let anilistAnswer: () => Promise<any>;
 const seenByAnilist: any[] = [];
+const anilistArgs: any[][] = [];
+let anilistEntry: any = null;
 const anilist: any = {
-  updateProgress: () => {
+  getMediaListEntry: async () => anilistEntry,
+  updateProgress: (...args: any[]) => {
+    anilistArgs.push(args);
     seenByAnilist.push(rows.map((r) => ({ ...r })));
     return anilistAnswer();
   },
@@ -91,7 +96,7 @@ const user = {
   blacklist: [],
   plexConnection: { plexUsername: 'alice', monitoredLibraries: [] },
 };
-const scrobble = (episodeNumber: number): any => ({
+const scrobble = (episodeNumber: number, rating?: number): any => ({
   source: 'PLEX',
   event: 'media.scrobble',
   showTitle: 'Show',
@@ -101,6 +106,7 @@ const scrobble = (episodeNumber: number): any => ({
   viewOffsetMs: 95,
   durationMs: 100,
   accountUsername: 'alice',
+  rating,
   hasPayload: true,
   rawPayload: {},
 });
@@ -205,7 +211,23 @@ async function main() {
   assert.deepEqual(statuses(rows[0]), ['SUCCESS', 'FAILED', 'SKIPPED'], 'the history gets what each tracker answered');
   assert.equal(syncingRows.size, 0);
 
-  // 7. No undo while still syncing; nothing reaches a tracker.
+  // 7. A loose episode of an anime AniList already has completed would lower its progress: it is not sent.
+  //    Its rating, if the play came with one, is sent alone: no progress, no status.
+  syncingRows.clear();
+  rows = [];
+  anilistAnswer = async () => ({ success: true });
+  anilistEntry = { status: 'COMPLETED', totalEpisodes: 12, repeat: 0, progress: 12 };
+  (user.settings as any).syncRatings = true;
+  anilistArgs.length = 0;
+  await pipeline().processScrobbleEvent(user, scrobble(5, 8));
+  assert.equal(anilistArgs.length, 1, 'the rating of a loose episode is not dropped');
+  assert.deepEqual(anilistArgs[0].slice(2), [undefined, undefined, 8, undefined], 'and goes alone: no progress, no status, no repeat');
+  anilistArgs.length = 0;
+  await pipeline().processScrobbleEvent(user, scrobble(6));
+  assert.equal(anilistArgs.length, 0, 'without a rating there is nothing to send');
+  assert.equal(rows.find((r) => r.episodeNumber === 6).anilistStatus, SyncStatus.SUCCESS, 'AniList already has it: nothing is pending');
+
+  // 8. No undo while still syncing; nothing reaches a tracker.
   rows[0].anilistStatus = SyncStatus.SYNCING;
   prisma.scrobbleHistory.findFirst = async () => rows[0];
   const history = new HistoryService(prisma, {} as any, {} as any, {} as any, {} as any);

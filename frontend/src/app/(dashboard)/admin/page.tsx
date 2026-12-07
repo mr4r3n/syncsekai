@@ -171,12 +171,12 @@ export default function AdminOverviewPage() {
           {/* ROW DE 5 STAT CARDS REALES */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
             {/* Stat 1 */}
-            <div className="glass-card p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[10.5px] font-bold font-mono tracking-wider text-[var(--text-secondary)] uppercase">
+            <div className="glass-card p-4 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0 truncate text-[10.5px] font-bold font-mono tracking-normal sm:tracking-wider text-[var(--text-secondary)] uppercase">
                   {t('admin.totalScrobbles')}
                 </span>
-                <div className="w-8 h-8 rounded-[6px] bg-sky-500/10 text-sky-400 flex items-center justify-center">
+                <div className="hidden sm:flex w-8 h-8 shrink-0 rounded-[6px] bg-sky-500/10 text-sky-400 items-center justify-center">
                   <Tv className="w-4 h-4" />
                 </div>
               </div>
@@ -190,12 +190,12 @@ export default function AdminOverviewPage() {
             </div>
 
             {/* Stat 2 */}
-            <div className="glass-card p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[10.5px] font-bold font-mono tracking-wider text-[var(--text-secondary)] uppercase">
+            <div className="glass-card p-4 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0 truncate text-[10.5px] font-bold font-mono tracking-normal sm:tracking-wider text-[var(--text-secondary)] uppercase">
                   {t('admin.activeUsers')}
                 </span>
-                <div className="w-8 h-8 rounded-[6px] bg-purple-500/10 text-purple-400 flex items-center justify-center">
+                <div className="hidden sm:flex w-8 h-8 shrink-0 rounded-[6px] bg-purple-500/10 text-purple-400 items-center justify-center">
                   <Users className="w-4 h-4" />
                 </div>
               </div>
@@ -209,12 +209,12 @@ export default function AdminOverviewPage() {
             </div>
 
             {/* Stat 3 */}
-            <div className="glass-card p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[10.5px] font-bold font-mono tracking-wider text-[var(--text-secondary)] uppercase">
+            <div className="glass-card p-4 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0 truncate text-[10.5px] font-bold font-mono tracking-normal sm:tracking-wider text-[var(--text-secondary)] uppercase">
                   {t('admin.successRate')}
                 </span>
-                <div className="w-8 h-8 rounded-[6px] bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
+                <div className="hidden sm:flex w-8 h-8 shrink-0 rounded-[6px] bg-emerald-500/10 text-emerald-400 items-center justify-center">
                   <CheckCircle2 className="w-4 h-4" />
                 </div>
               </div>
@@ -228,12 +228,12 @@ export default function AdminOverviewPage() {
             </div>
 
             {/* Stat 4 */}
-            <div className="glass-card p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[10.5px] font-bold font-mono tracking-wider text-[var(--text-secondary)] uppercase">
+            <div className="glass-card p-4 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0 truncate text-[10.5px] font-bold font-mono tracking-normal sm:tracking-wider text-[var(--text-secondary)] uppercase">
                   {t('admin.connectedServers')}
                 </span>
-                <div className="w-8 h-8 rounded-[6px] bg-sky-500/10 text-sky-400 flex items-center justify-center">
+                <div className="hidden sm:flex w-8 h-8 shrink-0 rounded-[6px] bg-sky-500/10 text-sky-400 items-center justify-center">
                   <Server className="w-4 h-4" />
                 </div>
               </div>

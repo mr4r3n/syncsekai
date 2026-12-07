@@ -10,6 +10,22 @@ const DEFAULT_COVER = 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/m
 // title hashes. Anything else would only create files nobody asks for.
 const COVER_KEY = /^(?:(?:al|mal|kitsu)_)?\d{1,10}$|^title_[a-f0-9]{16}$/;
 
+/** Whether a URL is AniList's banner of this very anime: s4.anilist.co/file/anilistcdn/media/anime/banner/<id>.jpg or <id>-<hash>.jpg. */
+export function isAnilistBanner(url: string, anilistId: number): boolean {
+  try {
+    const u = new URL(url);
+    return (
+      u.protocol === 'https:' &&
+      u.hostname === 's4.anilist.co' &&
+      !u.port &&
+      !u.username &&
+      new RegExp(`^/file/anilistcdn/media/anime/banner/${anilistId}(-[A-Za-z0-9]+)?\\.(jpe?g|png|webp)$`).test(u.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 @Controller('api/covers')
 export class CoversController {
   constructor(private coversService: CoversService) {}
@@ -31,6 +47,27 @@ export class CoversController {
     return ++entry.count <= CoversController.MISSES_PER_MINUTE;
   }
 
+  /**
+   * An anime's AniList banner, served from disk; the first request saves it. `src` must be that
+   * same anime's banner on AniList's CDN, so nobody can store another image under its id.
+   */
+  @Get('banners/:id')
+  @SkipThrottle()
+  async getBanner(@Param('id') id: string, @Query('src') src: string | undefined, @Req() req: Request, @Res() res: Response) {
+    if (!/^\d{1,10}$/.test(id)) return res.status(400).send('Invalid banner id');
+    const anilistId = Number(id);
+    const send = (file: string) => {
+      res.set({ 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=31536000, immutable' });
+      return fs.createReadStream(file).pipe(res);
+    };
+    const saved = this.coversService.getBannerPath(anilistId);
+    if (saved) return send(saved);
+    if (!src || !isAnilistBanner(src, anilistId)) return res.status(404).send('Banner not found');
+    if (!this.allowMiss(requestIp(req))) return res.redirect(src);
+    const file = await this.coversService.saveBanner(anilistId, src);
+    return file ? send(file) : res.redirect(src);
+  }
+
   @Get(':key')
   @SkipThrottle()
   async getCover(
@@ -40,7 +77,9 @@ export class CoversController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
-    if (!key || key.length > 96 || (titleParam && titleParam.length > 160)) {
+    // The title is only a search hint: cut long light-novel titles instead of rejecting the cover.
+    const title = typeof titleParam === 'string' ? titleParam.slice(0, 160) : undefined;
+    if (!key || key.length > 96) {
       return res.status(400).send('Invalid cover parameters');
     }
     const safeKey = this.coversService.getSafeKey(key);
@@ -86,7 +125,7 @@ export class CoversController {
     }
 
     // Without a fallback, try to resolve it on demand (Kitsu -> AniList -> Jikan)
-    filePath = await this.coversService.fetchAndCacheOnDemand(key, titleParam);
+    filePath = await this.coversService.fetchAndCacheOnDemand(key, title);
     if (filePath && fs.existsSync(filePath)) {
       let contentType = 'image/webp';
       if (filePath.endsWith('.png')) contentType = 'image/png';

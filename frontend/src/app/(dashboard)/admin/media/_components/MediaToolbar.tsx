@@ -78,14 +78,25 @@ export function MediaToolbar({
                 >{t('common.all')}</button>
                 <button
                   type="button"
-                  onClick={() => handleCategoryChange(t('admin.animeCovers'))}
+                  onClick={() => handleCategoryChange('Anime covers')}
                   className={`px-2.5 py-1 rounded-[4px] font-bold transition-all cursor-pointer ${
-                    categoryFilter === t('admin.animeCovers')
+                    categoryFilter === 'Anime covers'
                       ? 'bg-[#FF634A]/10 text-[#FF634A] border border-[#FF634A]/30 dark:bg-[#FF634A]/20 dark:text-[#ff7d69] dark:border-[#FF634A]/40 shadow-xs'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] border border-transparent'
                   }`}
                 >
                   {t('admin.covers')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCategoryChange('Anime banners')}
+                  className={`px-2.5 py-1 rounded-[4px] font-bold transition-all cursor-pointer ${
+                    categoryFilter === 'Anime banners'
+                      ? 'bg-[#FF634A]/10 text-[#FF634A] border border-[#FF634A]/30 dark:bg-[#FF634A]/20 dark:text-[#ff7d69] dark:border-[#FF634A]/40 shadow-xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] border border-transparent'
+                  }`}
+                >
+                  {t('admin.bannersCategory')}
                 </button>
                 <button
                   type="button"
@@ -100,12 +111,12 @@ export function MediaToolbar({
                 </button>
               </div>
 
-              {/* Filter by Status (Linked vs Orphan) */}
-              <div className="flex items-center gap-1 p-1 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs">
+              {/* Filter by Status (Linked vs Orphan): three equal columns on phones, so no label breaks in two. */}
+              <div className="grid grid-cols-3 w-full sm:flex sm:w-auto items-center gap-1 p-1 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs">
                 <button
                   type="button"
                   onClick={() => { setStatusFilter('ALL'); changePage(1); }}
-                  className={`px-2 py-1 rounded-[4px] font-bold transition-all cursor-pointer ${
+                  className={`px-2 py-1 rounded-[4px] font-bold whitespace-nowrap text-center transition-all cursor-pointer ${
                     statusFilter === 'ALL'
                       ? 'bg-[var(--accent-primary)]/10 text-[var(--accent-text)] border border-[var(--accent-primary)]/30'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
@@ -114,7 +125,7 @@ export function MediaToolbar({
                 <button
                   type="button"
                   onClick={() => { setStatusFilter('LINKED'); changePage(1); }}
-                  className={`px-2 py-1 rounded-[4px] font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                  className={`px-2 py-1 rounded-[4px] font-bold whitespace-nowrap transition-all cursor-pointer flex items-center justify-center gap-1 ${
                     statusFilter === 'LINKED'
                       ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
                       : 'text-[var(--text-secondary)] hover:text-emerald-400 border border-transparent'
@@ -126,7 +137,7 @@ export function MediaToolbar({
                 <button
                   type="button"
                   onClick={() => { setStatusFilter('ORPHAN'); changePage(1); }}
-                  className={`px-2 py-1 rounded-[4px] font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                  className={`px-2 py-1 rounded-[4px] font-bold whitespace-nowrap transition-all cursor-pointer flex items-center justify-center gap-1 ${
                     statusFilter === 'ORPHAN'
                       ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30'
                       : 'text-[var(--text-secondary)] hover:text-amber-400 border border-transparent'

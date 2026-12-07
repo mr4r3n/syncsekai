@@ -26,6 +26,7 @@ import {
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { useModalA11y } from '@/components/useModalA11y';
 import { useI18n } from '@/i18n/I18nProvider';
+import { SkeletonStatus, SkeletonThread } from '@/components/Skeletons';
 
 const CATEGORY_LABELS: Record<string, string> = {
   TECHNICAL: 'tickets.catTechnical',
@@ -254,10 +255,9 @@ export default function TicketDetailPage() {
       {/* MAIN CONVERSATION BODY */}
       <main className="w-full px-4 sm:px-6 md:px-8 py-6 space-y-6 min-w-0 flex-1 flex flex-col justify-between max-w-5xl mx-auto">
         {loading ? (
-          <div className="p-16 flex flex-col items-center justify-center gap-3 border border-[var(--border-subtle)] rounded-[8px] bg-[var(--bg-surface)] my-auto">
-            <Loader2 className="w-8 h-8 animate-spin text-[#FF634A]" />
-            <p className="text-xs font-mono text-[var(--text-muted)]">{t('tickets.loadingConversation')}</p>
-          </div>
+          <SkeletonStatus label={t('tickets.loadingConversation')} className="flex-1 py-2">
+            <SkeletonThread messages={3} />
+          </SkeletonStatus>
         ) : (
           <div className="space-y-6 flex-1 py-2">
             {/* HILO DE MENSAJES ESTILO CHAT */}

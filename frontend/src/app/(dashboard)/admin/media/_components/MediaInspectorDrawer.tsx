@@ -248,7 +248,7 @@ export function MediaInspectorDrawer({
 
             {/* Cover Actions */}
             <div className="pt-4 border-t border-[var(--border-subtle)] flex flex-col gap-2.5">
-              {selectedItem.category === t('admin.animeCovers') && (
+              {selectedItem.category === 'Anime covers' && (
                 <button
                   type="button"
                   disabled={isRefreshingItem}

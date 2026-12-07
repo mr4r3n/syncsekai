@@ -93,6 +93,20 @@ export async function reencodeSquareImage(
   outputPath: string,
   size = 256,
 ): Promise<void> {
+  return reencodeImage(fileBuffer, outputPath, size, size);
+}
+
+/**
+ * Same checks as reencodeSquareImage, cropped to any width and height (e.g. a banner);
+ * with fit 'inside' it is only scaled down to fit that box, never cropped or enlarged.
+ */
+export async function reencodeImage(
+  fileBuffer: Buffer,
+  outputPath: string,
+  width: number,
+  height: number,
+  fit: 'cover' | 'inside' = 'cover',
+): Promise<void> {
   // Header-byte check BEFORE touching the decoder. The extension and the
   // Content-Type are chosen by the client, so a .html renamed to .png would
   // fool both; the leading bytes would not.
@@ -116,7 +130,7 @@ export async function reencodeSquareImage(
     // are decoded and a brand new WebP is written, so nothing from the original
     // file survives except the image itself.
     await input
-      .resize(size, size, { fit: 'cover', position: 'center' })
+      .resize(width, height, fit === 'cover' ? { fit: 'cover', position: 'center' } : { fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 85, effort: 4 })
       .toFile(outputPath);
   } catch (err: any) {

@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, History, Info, LifeBuoy, Loader2, Trash2, UserPlus } from 'lucide-react';
+import { AlertTriangle, History, Info, LifeBuoy, Trash2, UserPlus } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ToastProvider';
 import { useI18n } from '@/i18n/I18nProvider';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { Pagination } from '@/components/Pagination';
 import { describeNotification } from '@/lib/notifications';
+import { SkeletonStatus, SkeletonTable } from '@/components/Skeletons';
 
 const ICONS = { alert: AlertTriangle, user: UserPlus, ticket: LifeBuoy, info: Info } as const;
 const COLORES = { alert: 'text-amber-400', user: 'text-emerald-400', ticket: 'text-sky-400', info: 'text-blue-400' } as const;
@@ -100,9 +101,9 @@ export function NotificationHistory({ esAdmin }: { esAdmin: boolean }) {
       </div>
 
       {loading ? (
-        <div className="py-10 flex items-center justify-center">
-          <Loader2 className="w-5 h-5 animate-spin text-[var(--accent-text)]" aria-hidden="true" />
-        </div>
+        <SkeletonStatus className="-mx-6 px-6 overflow-x-auto">
+          <SkeletonTable cols={5} rows={4} />
+        </SkeletonStatus>
       ) : items.length === 0 ? (
         <p className="py-10 text-center text-xs font-mono text-[var(--text-muted)]">{t('notif.historyEmpty')}</p>
       ) : (

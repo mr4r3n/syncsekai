@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException, ConflictException, BadGatewayException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, BadGatewayException, BadRequestException, Logger } from '@nestjs/common';
+import axios from 'axios';
+import { randomBytes } from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
+import sharp from 'sharp';
+import { reencodeImage } from '../../common/security/image-file';
 import { SyncStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AnilistService } from '../anilist/anilist.service';
@@ -6,10 +12,18 @@ import { MalService } from '../mal/mal.service';
 import { KitsuService } from '../kitsu/kitsu.service';
 import { CoversService, anilistCoverUrl } from '../covers/covers.service';
 import { withTrackerPriority } from '../../common/http/tracker-gate';
+import { episodeRangeOrder, episodeRangeWhere, trackerEpisode } from '../mappings/episode-range';
+import { MediaInfo, mediaIdResolver, summarizeYear } from './year-summary';
+import { renderStatsCard, statsCardPng } from './stats-card';
+import { USERNAME_PATTERN } from '../../common/text/username';
 
 @Injectable()
 export class HistoryService {
   private readonly logger = new Logger(HistoryService.name);
+  // shortcut: AniList data per anime in memory (genres, studio and length do not change); lost on restart.
+  private readonly mediaInfo = new Map<number, MediaInfo>();
+  // Rendered public cards, an hour each: an embedded image is asked for on every page view.
+  private readonly cardCache = new Map<string, { svg: string; png?: Buffer; expiresAt: number }>();
 
   constructor(
     private prisma: PrismaService,
@@ -55,9 +69,14 @@ export class HistoryService {
       }),
     ]);
 
+    // A season split into episode ranges keeps every range, latest start first.
+    const bySeason = new Map<string, typeof mappings>();
+    for (const m of [...mappings].sort((a, b) => b.episodeStart - a.episodeStart)) {
+      const key = `${m.plexTitle.toLowerCase().trim()}_${m.plexSeason || 1}`;
+      bySeason.set(key, [...(bySeason.get(key) || []), m]);
+    }
     const mappingMap = new Map<string, any>();
     for (const m of mappings) {
-      mappingMap.set(`${m.plexTitle.toLowerCase().trim()}_${m.plexSeason || 1}`, m);
       if (!mappingMap.has(m.plexTitle.toLowerCase().trim())) {
         mappingMap.set(m.plexTitle.toLowerCase().trim(), m);
       }
@@ -72,9 +91,11 @@ export class HistoryService {
         const snap: any = entry.payloadSnapshot || {};
         const metadata: any = snap.Metadata || {};
         const season = entry.seasonNumber || 1;
-        const mapping =
-          mappingMap.get(`${entry.showTitle.toLowerCase().trim()}_${season}`) ||
-          mappingMap.get(entry.showTitle.toLowerCase().trim());
+        // A season with mappings only takes the range holding the episode (none = not mapped).
+        const ranges = bySeason.get(`${entry.showTitle.toLowerCase().trim()}_${season}`);
+        const mapping = ranges
+          ? ranges.find((m) => m.episodeStart <= entry.episodeNumber && (m.episodeEnd == null || m.episodeEnd >= entry.episodeNumber))
+          : mappingMap.get(entry.showTitle.toLowerCase().trim());
         const anilistMediaId = mapping?.anilistMediaId || null;
         const isMapped = Boolean(anilistMediaId || mapping?.malMediaId || mapping?.kitsuMediaId);
 
@@ -158,7 +179,9 @@ export class HistoryService {
         userId,
         plexTitle: { equals: entry.showTitle, mode: 'insensitive' },
         plexSeason: entry.seasonNumber || 1,
+        ...episodeRangeWhere(entry.episodeNumber),
       },
+      orderBy: episodeRangeOrder,
     });
 
     if (!mapping) {
@@ -176,7 +199,9 @@ export class HistoryService {
           isGlobal: true,
           plexTitle: { equals: entry.showTitle, mode: 'insensitive' },
           plexSeason: entry.seasonNumber || 1,
+          ...episodeRangeWhere(entry.episodeNumber),
         },
+        orderBy: episodeRangeOrder,
       });
     }
 
@@ -214,18 +239,30 @@ export class HistoryService {
         showTitle: { equals: entry.showTitle, mode: 'insensitive' },
         seasonNumber: entry.seasonNumber || 1,
         id: { not: entry.id },
+        // Only this mapping's range: another range of the season is another anime.
+        ...(mapping
+          ? { episodeNumber: { gte: mapping.episodeStart, ...(mapping.episodeEnd ? { lte: mapping.episodeEnd } : {}) } }
+          : {}),
       },
       orderBy: { episodeNumber: 'desc' },
     });
 
-    let targetEpisode = 0;
-    if (remainingHistory) {
-      targetEpisode = remainingHistory.episodeNumber;
-    } else {
-      targetEpisode = Math.max(0, entry.episodeNumber - 1);
-    }
+    // In the tracker's numbering: episode 14 of a "13-" range is episode 2 there.
+    const targetEpisode = Math.max(
+      0,
+      trackerEpisode(remainingHistory ? remainingHistory.episodeNumber : entry.episodeNumber - 1, mapping),
+    );
 
     const revertErrors: string[] = [];
+    // A tracker this row was never synced to (failed or skipped) has nothing of it to take back:
+    // trying is still worth it, but its failure must not keep the row from being deleted.
+    const failIfSynced = (status: SyncStatus, message: string) => {
+      if (status === SyncStatus.FAILED || status === SyncStatus.SKIPPED) {
+        this.logger.warn(`Revert on a tracker the row never reached, ignored: ${message}`);
+      } else {
+        revertErrors.push(message);
+      }
+    };
 
     // 3. Revert on AniList
     if (anilistMediaId) {
@@ -243,7 +280,7 @@ export class HistoryService {
             'CURRENT',
           );
           if (!alRes?.success && alRes?.error) {
-            revertErrors.push(`AniList: ${alRes.error || alRes.reason}`);
+            failIfSynced(entry.anilistStatus, `AniList: ${alRes.error || alRes.reason}`);
           } else {
             // Delete any feed post ("Watched episode X") created by the revert update
             await this.anilistService.deleteRecentActivityForMedia(userId, anilistMediaId).catch(() => {});
@@ -252,7 +289,7 @@ export class HistoryService {
         this.logger.log(`AniList revert done for @${userId}: "${entry.showTitle}" (ID ${anilistMediaId}) -> Ep. ${targetEpisode}`);
       } catch (e: any) {
         this.logger.error(`Error reverting AniList for "${entry.showTitle}": ${e.message}`);
-        revertErrors.push(`AniList: ${e.message}`);
+        failIfSynced(entry.anilistStatus, `AniList: ${e.message}`);
       }
     }
 
@@ -262,7 +299,7 @@ export class HistoryService {
         if (targetEpisode === 0) {
           const malRes = await this.malService.deleteListEntry(userId, malMediaId);
           if (!malRes?.success && malRes?.error) {
-            revertErrors.push(`MAL: ${malRes.error}`);
+            failIfSynced(entry.malStatus, `MAL: ${malRes.error}`);
           }
         } else {
           const malRes = await this.malService.updateProgress(
@@ -270,15 +307,17 @@ export class HistoryService {
             malMediaId,
             targetEpisode,
             'watching',
+            undefined,
+            'revert',
           );
           if (!malRes?.success && malRes?.error) {
-            revertErrors.push(`MAL: ${malRes.error}`);
+            failIfSynced(entry.malStatus, `MAL: ${malRes.error}`);
           }
         }
         this.logger.log(`MAL revert done for @${userId}: "${entry.showTitle}" (MAL ID ${malMediaId}) -> Ep. ${targetEpisode}`);
       } catch (e: any) {
         this.logger.error(`Error reverting MAL for "${entry.showTitle}": ${e.message}`);
-        revertErrors.push(`MAL: ${e.message}`);
+        failIfSynced(entry.malStatus, `MAL: ${e.message}`);
       }
     }
 
@@ -289,7 +328,7 @@ export class HistoryService {
         if (targetEpisode === 0) {
           const kitsuRes = await this.kitsuService.deleteLibraryEntry(userId, kitsuMediaId);
           if (!kitsuRes?.success && kitsuRes?.message !== 'Kitsu is not connected for this user.') {
-            revertErrors.push(`Kitsu: ${kitsuRes.message}`);
+            failIfSynced(entry.kitsuStatus, `Kitsu: ${kitsuRes.message}`);
           }
         } else {
           const kitsuRes = await this.kitsuService.updateProgress(
@@ -299,15 +338,16 @@ export class HistoryService {
             'current',
             undefined,
             true,
+            'revert',
           );
           if (!kitsuRes?.success && kitsuRes?.message !== 'Kitsu is not connected for this user.') {
-            revertErrors.push(`Kitsu: ${kitsuRes.message}`);
+            failIfSynced(entry.kitsuStatus, `Kitsu: ${kitsuRes.message}`);
           }
         }
         this.logger.log(`Kitsu revert done for @${userId}: "${entry.showTitle}" (Kitsu ID ${kitsuMediaId}) -> Ep. ${targetEpisode}`);
       } catch (e: any) {
         this.logger.error(`Error reverting Kitsu for "${entry.showTitle}": ${e.message}`);
-        revertErrors.push(`Kitsu: ${e.message}`);
+        failIfSynced(entry.kitsuStatus, `Kitsu: ${e.message}`);
       }
     }
 
@@ -439,6 +479,253 @@ export class HistoryService {
       topTracker: principal,
       activeSlot,
     };
+  }
+
+  /** Year in review (Wrapped): what the user watched in a calendar year (UTC). */
+  /** What the user watched in one year, or in their whole history with `year=all`, from their own sync history. */
+  async getYearSummary(userId: string, yearParam?: string) {
+    const currentYear = new Date().getUTCFullYear();
+    const all = yearParam === 'all';
+    const year = all || !yearParam ? currentYear : Number(yearParam);
+    if (!Number.isInteger(year) || year < 2000 || year > currentYear) throw new BadRequestException('Invalid year.');
+    const range = all ? undefined : { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) };
+
+    const [summary, oldest, rated, favorites] = await Promise.all([
+      this.summarize(userId, year, range),
+      this.prisma.scrobbleHistory.findFirst({ where: { userId }, orderBy: { viewedAt: 'asc' }, select: { viewedAt: true } }),
+      this.prisma.scrobbleHistory.aggregate({
+        where: { userId, rating: { gt: 0 }, ...(range ? { viewedAt: range } : {}) },
+        _avg: { rating: true },
+        _count: { rating: true },
+      }),
+      this.prisma.userFavorite.count({ where: { userId } }),
+    ]);
+    const firstYear = oldest ? oldest.viewedAt.getUTCFullYear() : currentYear;
+    return {
+      ...summary,
+      // Banners are served (and saved on first view) by our own covers endpoint, not hotlinked from AniList.
+      topAnime: summary.topAnime.map((a) => ({
+        ...a,
+        // Without AniList data, the cover found by title (the covers endpoint looks it up on first view).
+        cover: a.cover ?? `/api/covers/${this.coversService.getTitleKey(a.title)}?title=${encodeURIComponent(a.title)}`,
+        banner: a.banner && a.mediaId ? `/api/covers/banners/${a.mediaId}?src=${encodeURIComponent(a.banner)}` : null,
+      })),
+      all,
+      years: Array.from({ length: currentYear - firstYear + 1 }, (_, i) => currentYear - i),
+      // Without any rating there is no mean: null, and the screen shows a dash.
+      meanScore: rated._count.rating ? Math.round(rated._avg.rating! * 10) / 10 : null,
+      ratedCount: rated._count.rating,
+      favorites,
+      /** Where the period starts: the first sync ever, or 1 January of the year. */
+      since: all ? oldest?.viewedAt.toISOString().slice(0, 10) ?? null : `${year}-01-01`,
+    };
+  }
+
+  /** The user's own card image (the Profile banner), for the user only. */
+  async getStatsCardImage(userId: string): Promise<Buffer> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { statsCardImage: true } });
+    if (!user?.statsCardImage) throw new NotFoundException();
+    try {
+      return await fs.promises.readFile(path.join(CARD_IMAGE_DIR, path.basename(user.statsCardImage)));
+    } catch {
+      throw new NotFoundException();
+    }
+  }
+
+  /** Summary of the user's history, optionally limited to a range of viewedAt. */
+  private async summarize(userId: string, year: number, viewedAt?: { gte: Date; lt?: Date }) {
+    const [rows, mappings] = await Promise.all([
+      this.prisma.scrobbleHistory.findMany({
+        where: { userId, ...(viewedAt ? { viewedAt } : {}) },
+        select: { showTitle: true, seasonNumber: true, episodeNumber: true, viewedAt: true },
+      }),
+      this.prisma.titleMapping.findMany({
+        where: { anilistMediaId: { not: null }, OR: [{ userId }, { isGlobal: true, isApproved: true }] },
+        select: { plexTitle: true, plexSeason: true, episodeStart: true, episodeEnd: true, anilistMediaId: true, isGlobal: true },
+      }),
+    ]);
+    const mediaIdOf = mediaIdResolver(mappings);
+    await this.loadMediaInfo([...new Set(rows.map(mediaIdOf).filter((id): id is number => id != null))]);
+    return summarizeYear(year, rows, mediaIdOf, this.mediaInfo);
+  }
+
+  /** Genres, main studio, episode length, title and banner from AniList, 50 anime per request; what fails is just left out. */
+  private async loadMediaInfo(ids: number[]) {
+    const missing = ids.filter((id) => !this.mediaInfo.has(id));
+    const query = `query ($ids: [Int]) { Page(page: 1, perPage: 50) { media(id_in: $ids, type: ANIME) {
+      id duration genres bannerImage format episodes seasonYear averageScore title { romaji english } studios(isMain: true) { nodes { name } } } } }`;
+    for (let i = 0; i < missing.length; i += 50) {
+      try {
+        const res = await withTrackerPriority(
+          'interactive',
+          () =>
+            axios.post(
+              'https://graphql.anilist.co',
+              { query, variables: { ids: missing.slice(i, i + 50) } },
+              { headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, timeout: 10_000 },
+            ),
+          15_000,
+        );
+        for (const m of res.data?.data?.Page?.media || []) {
+          const title = m.title?.english || m.title?.romaji || `AniList ${m.id}`;
+          this.mediaInfo.set(m.id, {
+            title,
+            genres: m.genres || [],
+            studio: m.studios?.nodes?.[0]?.name || null,
+            duration: m.duration || null,
+            cover: anilistCoverUrl(m.id, title),
+            banner: m.bannerImage || null,
+            format: m.format || null,
+            totalEpisodes: m.episodes || null,
+            seasonYear: m.seasonYear || null,
+            averageScore: m.averageScore || null,
+          });
+        }
+      } catch (e: any) {
+        this.logger.warn(`Year summary: AniList data unavailable (${e.message})`);
+      }
+    }
+  }
+
+  /** Public stats card: off unless the user switches it on. Switching off kills the old link for good. */
+  async getStatsCard(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { username: true, statsCardId: true, statsCardBackground: true, statsCardImage: true, statsCardImagePosition: true },
+    });
+    return {
+      id: user?.statsCardId ?? null,
+      username: user?.username ?? '',
+      background: user?.statsCardBackground ?? 'anime',
+      hasImage: !!user?.statsCardImage,
+      imagePosition: user?.statsCardImagePosition ?? 50,
+    };
+  }
+
+  /** Vertical framing of the user's own image (0 = top, 100 = bottom), used by the banner and the card. */
+  async setStatsCardImagePosition(userId: string, position: unknown) {
+    if (typeof position !== 'number' || !Number.isFinite(position)) throw new BadRequestException('Invalid position.');
+    const user = await this.prisma.user.update({
+      where: { id: userId },
+      data: { statsCardImagePosition: Math.round(Math.min(100, Math.max(0, position))) },
+      select: { statsCardId: true },
+    });
+    this.forgetCard(user.statsCardId);
+    return this.getStatsCard(userId);
+  }
+
+  async setStatsCard(userId: string, enabled: boolean) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { statsCardId: true } });
+    if (!user) throw new NotFoundException();
+    this.forgetCard(user.statsCardId);
+    const id = enabled ? user.statsCardId ?? randomBytes(12).toString('base64url') : null;
+    await this.prisma.user.update({ where: { id: userId }, data: { statsCardId: id } });
+    return this.getStatsCard(userId);
+  }
+
+  async setStatsCardBackground(userId: string, background: unknown) {
+    if (background !== 'anime' && background !== 'custom' && background !== 'none') throw new BadRequestException('Invalid background.');
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { statsCardId: true, statsCardImage: true } });
+    if (!user) throw new NotFoundException();
+    if (background === 'custom' && !user.statsCardImage) throw new BadRequestException('Upload an image first.');
+    await this.prisma.user.update({ where: { id: userId }, data: { statsCardBackground: background } });
+    this.forgetCard(user.statsCardId);
+    return this.getStatsCard(userId);
+  }
+
+  /** The card's own background: re-encoded like avatars (header check, sharp, WebP), and the previous one deleted. */
+  async uploadStatsCardImage(userId: string, file: Buffer) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { statsCardId: true, statsCardImage: true } });
+    if (!user) throw new NotFoundException();
+    fs.mkdirSync(CARD_IMAGE_DIR, { recursive: true });
+    const filename = `card_${userId}_${Date.now()}.webp`;
+    // The whole picture is kept (only scaled down): the banner and the card crop it at the height the user drags to.
+    await reencodeImage(file, path.join(CARD_IMAGE_DIR, filename), 1920, 1080, 'inside');
+    if (user.statsCardImage) fs.rmSync(path.join(CARD_IMAGE_DIR, path.basename(user.statsCardImage)), { force: true });
+    await this.prisma.user.update({ where: { id: userId }, data: { statsCardImage: filename, statsCardBackground: 'custom', statsCardImagePosition: 50 } });
+    this.forgetCard(user.statsCardId);
+    return this.getStatsCard(userId);
+  }
+
+  private forgetCard(cardId: string | null) {
+    if (cardId) for (const key of [...this.cardCache.keys()]) if (key.startsWith(`${cardId}|`)) this.cardCache.delete(key);
+  }
+
+  /** The public card of a username (any case), or null when it does not exist, is off or the account is suspended. */
+  async findStatsCardOwner(username: string): Promise<{ username: string; cardId: string } | null> {
+    if (!USERNAME_PATTERN.test(username)) return null;
+    const user = await this.prisma.user.findFirst({
+      where: { username: { equals: username, mode: 'insensitive' }, statsCardId: { not: null } },
+      select: { username: true, statsCardId: true, settings: { select: { isSuspended: true } } },
+    });
+    return user?.statsCardId && !user.settings?.isSuspended ? { username: user.username, cardId: user.statsCardId } : null;
+  }
+
+  /** The same card as a PNG, converted once per cached SVG. */
+  async renderStatsCardPng(cardId: string, lang: 'en' | 'es') {
+    const svg = await this.renderStatsCard(cardId, lang);
+    const entry = this.cardCache.get(`${cardId}|${lang}`);
+    if (entry?.png) return entry.png;
+    const png = await statsCardPng(svg);
+    if (entry) entry.png = png;
+    return png;
+  }
+
+  async renderStatsCard(cardId: string, lang: 'en' | 'es') {
+    const key = `${cardId}|${lang}`;
+    const cached = this.cardCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) return cached.svg;
+
+    const user = await this.prisma.user.findUnique({
+      where: { statsCardId: cardId },
+      select: {
+        id: true,
+        username: true,
+        avatarUrl: true,
+        statsCardBackground: true,
+        statsCardImage: true,
+        statsCardImagePosition: true,
+        settings: { select: { isSuspended: true } },
+      },
+    });
+    if (!user || user.settings?.isSuspended) throw new NotFoundException();
+
+    const now = new Date();
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const [month, total] = await Promise.all([
+      this.summarize(user.id, now.getUTCFullYear(), { gte: monthStart }),
+      this.summarize(user.id, now.getUTCFullYear()),
+    ]);
+    const fav = month.topAnime[0];
+    const favInfo = fav?.mediaId ? this.mediaInfo.get(fav.mediaId) : undefined;
+
+    let background: string | null = null;
+    if (user.statsCardBackground === 'custom' && user.statsCardImage) {
+      background = await imageDataUri(path.join(CARD_IMAGE_DIR, path.basename(user.statsCardImage)), 640, 230, 0, user.statsCardImagePosition);
+    } else if (user.statsCardBackground === 'anime' && fav?.mediaId) {
+      background =
+        (favInfo?.banner && (await imageDataUri(await this.coversService.saveBanner(fav.mediaId, favInfo.banner), 640, 230))) ||
+        (await imageDataUri(this.coversService.getFilePath(`al_${fav.mediaId}`), 640, 230, 6));
+    }
+
+    const svg = renderStatsCard(
+      {
+        username: user.username,
+        avatar: await imageDataUri(localAvatarPath(user.avatarUrl), 128, 128),
+        background,
+        month: monthStart,
+        monthEpisodes: month.episodes,
+        monthMinutes: month.minutes,
+        totalEpisodes: total.episodes,
+        totalShows: total.shows,
+        favorite: fav
+          ? { title: fav.title, cover: fav.mediaId ? await imageDataUri(this.coversService.getFilePath(`al_${fav.mediaId}`), 152, 216) : null }
+          : null,
+      },
+      lang,
+    );
+    this.cardCache.set(key, { svg, expiresAt: Date.now() + 3_600_000 });
+    return svg;
   }
 
   async getViewingHeatmap(userId: string) {
@@ -576,3 +863,37 @@ export class HistoryService {
     };
   }
 }
+
+const CARD_IMAGE_DIR = path.join(process.cwd(), 'uploads', 'cards');
+
+/** The file behind an avatar the user uploaded or picked from the site's presets; null for Google/Discord ones (not ours to fetch). */
+function localAvatarPath(url: string | null): string | null {
+  if (!url?.startsWith('/api/auth/avatar/')) return null;
+  const preset = url.startsWith('/api/auth/avatar/preset/');
+  return path.join(process.cwd(), 'uploads', preset ? 'avatars-preset' : 'avatars', path.basename(url.split('?')[0]));
+}
+
+/**
+ * A local image, resized to fit the card, as a data: URI; null if it is missing or unreadable.
+ * With posY (0–100) a taller image is cropped at that height instead of the middle.
+ */
+async function imageDataUri(file: string | null, width: number, height: number, blur = 0, posY?: number): Promise<string | null> {
+  if (!file || !fs.existsSync(file)) return null;
+  try {
+    const open = () => sharp(file, { limitInputPixels: 25_000_000 });
+    let img = open().resize(width, height, { fit: 'cover' });
+    if (posY != null) {
+      const meta = await open().metadata();
+      const scaledHeight = meta.width && meta.height ? Math.round((meta.height * width) / meta.width) : 0;
+      if (scaledHeight > height) {
+        img = open().resize({ width }).extract({ left: 0, top: Math.round(((scaledHeight - height) * posY) / 100), width, height });
+      }
+    }
+    if (blur) img = img.blur(blur);
+    // JPEG, not WebP: librsvg, which draws the PNG version of the card, cannot decode WebP.
+    return `data:image/jpeg;base64,${(await img.jpeg({ quality: 78, mozjpeg: true }).toBuffer()).toString('base64')}`;
+  } catch {
+    return null;
+  }
+}
+

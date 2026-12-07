@@ -194,7 +194,27 @@ export class CatalogProgressService {
     }
 
     // Playback status mapping
-    const standardStatus = data.status || (data.progress && data.progress > 0 ? 'CURRENT' : 'CURRENT');
+    let standardStatus = data.status || (data.progress && data.progress > 0 ? 'CURRENT' : 'CURRENT');
+    let anilistRepeat: number | undefined;
+
+    if (!data.status && effectiveAnilistId && data.progress !== undefined) {
+      const entry = await this.anilistService.getMediaListEntry(userId, effectiveAnilistId);
+      if (entry?.status === 'COMPLETED') {
+        if (data.progress === 1) {
+          if (entry.totalEpisodes === 1) {
+            standardStatus = 'COMPLETED';
+            anilistRepeat = (entry.repeat || 0) + 1;
+          } else {
+            standardStatus = 'REPEATING';
+            anilistRepeat = entry.repeat || 0;
+          }
+        }
+      } else if (entry?.status === 'REPEATING') {
+        standardStatus = 'REPEATING';
+        anilistRepeat = entry.repeat || 0;
+      }
+    }
+
     const anilistStatus = standardStatus;
     const malStatusMap: Record<string, string> = {
       CURRENT: 'watching',
@@ -202,6 +222,7 @@ export class CatalogProgressService {
       PAUSED: 'on_hold',
       DROPPED: 'dropped',
       PLANNING: 'plan_to_watch',
+      REPEATING: 'watching',
     };
     const malStatus = malStatusMap[standardStatus] || 'watching';
 
@@ -219,6 +240,7 @@ export class CatalogProgressService {
             data.progress,
             anilistStatus,
             data.score,
+            anilistRepeat,
           );
           results.anilist = res;
         } catch (err: any) {

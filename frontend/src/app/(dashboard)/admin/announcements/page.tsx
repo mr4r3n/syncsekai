@@ -7,7 +7,6 @@ import { api } from '@/lib/api';
 import { useToast } from '@/components/ToastProvider';
 import { useSidebar } from '@/components/SidebarProvider';
 import { useI18n } from '@/i18n/I18nProvider';
-import { Loader2 } from 'lucide-react';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { useModalA11y } from '@/components/useModalA11y';
 import { AnnouncementStudioHeader } from './_components/AnnouncementStudioHeader';
@@ -20,6 +19,7 @@ import { MediaTab } from './_components/MediaTab';
 import { ScheduleTab } from './_components/ScheduleTab';
 import { RulesTab } from './_components/RulesTab';
 import { SavePresetModal } from './_components/SavePresetModal';
+import { Bone, SkeletonField, SkeletonStatus } from '@/components/Skeletons';
 
 export default function AdminAnnouncementsPage() {
   const { showToast, showUndoToast } = useToast();
@@ -268,10 +268,35 @@ export default function AdminAnnouncementsPage() {
         } pl-0 flex flex-col`}
       >
         <Topbar rootLabel={t('navigation.systemAdmin')} currentLabel={t('admin.announcementsTitle')} isAdmin />
-        <div className="flex-1 flex flex-col items-center justify-center gap-3">
-          <Loader2 className="w-8 h-8 animate-spin text-[var(--color-brand-primary)]" />
-          <p className="text-xs font-mono text-[var(--text-muted)]">{t('announcements.loadingStudio')}</p>
-        </div>
+        <SkeletonStatus label={t('announcements.loadingStudio')}>
+          {/* Studio header, live preview, template gallery and the customisation tabs. */}
+          <div className="px-4 sm:px-6 md:px-8 py-4 border-b border-[var(--glass-border)] flex items-center justify-between gap-4">
+            <div className="space-y-2">
+              <Bone className="h-5 w-48" />
+              <Bone className="h-3 w-72 max-w-full" />
+            </div>
+            <Bone className="h-9 w-28" />
+          </div>
+          <div className="px-4 sm:px-6 md:px-8 py-6 space-y-6">
+            <Bone className="h-28 w-full rounded-[10px]" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+              {Array.from({ length: 4 }, (_, i) => (
+                <Bone key={i} className="h-24 w-full rounded-[8px]" />
+              ))}
+            </div>
+            <div className="rounded-[8px] border border-[var(--glass-border)] overflow-hidden">
+              <div className="flex gap-2 p-3 border-b border-[var(--glass-border)]">
+                {Array.from({ length: 5 }, (_, i) => (
+                  <Bone key={i} className="h-8 w-24" />
+                ))}
+              </div>
+              <div className="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+                <SkeletonField />
+                <SkeletonField />
+              </div>
+            </div>
+          </div>
+        </SkeletonStatus>
       </div>
     );
   }

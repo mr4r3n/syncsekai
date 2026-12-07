@@ -4,6 +4,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import { AnimeProvider } from '@prisma/client';
 import axios from 'axios';
+import type { ProgressMode } from '../../common/tracker-progress-mode';
+import { flagReauthIfRejected, clearReauthNotice } from '../../common/http/tracker-reauth';
 import * as crypto from 'crypto';
 import { readStoredSetting } from '../../common/crypto/stored-setting';
 import { apiLatency } from '../../common/http/tracker-gate';
@@ -143,7 +145,7 @@ export class MalService {
 
     const encryptedAccessToken = this.encryptionService.encrypt(token);
 
-    return this.prisma.animeConnection.upsert({
+    const connection = await this.prisma.animeConnection.upsert({
       where: {
         userId_provider: {
           userId,
@@ -155,6 +157,7 @@ export class MalService {
         remoteUsername,
         remoteUserId,
         avatarUrl,
+        reauthRequiredAt: null,
         isConnected: true,
         lastLatencyMs: latencyMs,
         lastCheckedAt: new Date(),
@@ -171,6 +174,8 @@ export class MalService {
         lastCheckedAt: new Date(),
       },
     });
+    await clearReauthNotice(this.prisma, userId, AnimeProvider.MAL);
+    return connection;
   }
 
   /**
@@ -183,8 +188,13 @@ export class MalService {
    * numbering does not match the entry (absolute numbering, a split cour, a wrong
    * mapping): "past the total" would complete a new season on its first episode, so
    * those keep the old behaviour. Upgrade path: episode offsets per mapping.
+   *
+   * ponytail: a completed anime only triggers a rewatch when starting from episode 1
+   * (or episode 1 of a single-episode movie). Watching a loose episode (e.g. episode 3
+   * of 12) on a completed anime must neither lower the saved progress nor change the
+   * status back to Watching/Rewatching.
    */
-  async updateProgress(userId: string, animeId: number, numWatchedEpisodes?: number, status = 'watching', score?: number) {
+  async updateProgress(userId: string, animeId: number, numWatchedEpisodes?: number, status = 'watching', score?: number, mode: ProgressMode = 'edit') {
     const conn = await this.prisma.animeConnection.findUnique({
       where: { userId_provider: { userId, provider: AnimeProvider.MAL } },
     });
@@ -195,15 +205,58 @@ export class MalService {
 
     const token = this.encryptionService.decrypt(conn.encryptedAccessToken);
 
-    if (status === 'watching' && numWatchedEpisodes) {
-      const total = await this.episodeTotal(animeId, token);
-      if (total && numWatchedEpisodes === total) status = 'completed';
+    let isRewatching = false;
+    let numTimesRewatched: number | undefined;
+    let scoreOnly = false;
+
+    if (mode !== 'revert' && status === 'watching' && numWatchedEpisodes !== undefined) {
+      const details = await this.animeDetails(animeId, token);
+      const total = details.total;
+      const listStatus = details.listStatus;
+      const wasCompleted = listStatus?.status === 'completed';
+      const wasRewatching = Boolean(listStatus?.is_rewatching);
+      const previousRewatchCount = Number(listStatus?.num_times_rewatched) || 0;
+
+      if (wasCompleted) {
+        if (numWatchedEpisodes === 1) {
+          if (total === 1) {
+            status = 'completed';
+            isRewatching = false;
+            numTimesRewatched = previousRewatchCount + 1;
+          } else {
+            status = 'watching';
+            isRewatching = true;
+          }
+        } else if (mode === 'scrobble') {
+          // ponytail: a loose episode played on a completed anime must not lower progress or change status;
+          // a rating that came with it still goes through, alone. Only a play: a list edit is saved as sent.
+          if (score === undefined) return { success: true, data: listStatus };
+          scoreOnly = true;
+        } else if (total && numWatchedEpisodes === total) {
+          status = 'completed';
+        }
+      } else if (wasRewatching) {
+        if (total && numWatchedEpisodes === total) {
+          status = 'completed';
+          isRewatching = false;
+          numTimesRewatched = previousRewatchCount + 1;
+        } else {
+          status = 'watching';
+          isRewatching = true;
+        }
+      } else {
+        if (total && numWatchedEpisodes === total) status = 'completed';
+      }
     }
 
-    const body: Record<string, string> = {
-      status,
-    };
-    if (numWatchedEpisodes !== undefined) {
+    const body: Record<string, string> = scoreOnly ? {} : { status };
+    if (isRewatching) {
+      body.is_rewatching = 'true';
+    } else if (numTimesRewatched !== undefined) {
+      body.is_rewatching = 'false';
+      body.num_times_rewatched = String(numTimesRewatched);
+    }
+    if (numWatchedEpisodes !== undefined && !scoreOnly) {
       body.num_watched_episodes = String(numWatchedEpisodes);
     }
     if (score !== undefined) {
@@ -226,24 +279,31 @@ export class MalService {
       return { success: true, data: response.data };
     } catch (e: any) {
       this.logger.error(`Error updating MAL progress for anime ${animeId}`, e?.message);
+      await flagReauthIfRejected(this.prisma, userId, AnimeProvider.MAL, e);
       return { success: false, error: e?.message };
     }
   }
 
-  /** Number of episodes of an anime on MyAnimeList (0 while unknown). */
-  private async episodeTotal(animeId: number, token: string): Promise<number> {
-    const known = this.episodeTotals.get(animeId);
-    if (known) return known;
+  /** Details (total episodes and user's current list status) on MyAnimeList. */
+  private async animeDetails(animeId: number, token: string): Promise<{
+    total: number;
+    listStatus?: {
+      status?: string;
+      is_rewatching?: boolean;
+      num_episodes_watched?: number;
+      num_times_rewatched?: number;
+    };
+  }> {
     try {
-      const res = await axios.get(`${this.baseUrl}/anime/${animeId}?fields=num_episodes`, {
+      const res = await axios.get(`${this.baseUrl}/anime/${animeId}?fields=num_episodes,my_list_status`, {
         headers: { Authorization: `Bearer ${token}` },
         timeout: 6000,
       });
       const total = Number(res.data?.num_episodes) || 0;
       if (total) this.episodeTotals.set(animeId, total);
-      return total;
+      return { total, listStatus: res.data?.my_list_status };
     } catch {
-      return 0;
+      return { total: this.episodeTotals.get(animeId) || 0 };
     }
   }
 
@@ -293,6 +353,9 @@ export class MalService {
       });
       return { success: true };
     } catch (e: any) {
+      // Not on the list (never synced, or removed there by hand): nothing left to delete.
+      if (e.response?.status === 404) return { success: true };
+      await flagReauthIfRejected(this.prisma, userId, AnimeProvider.MAL, e);
       return { success: false, error: e.message };
     }
   }

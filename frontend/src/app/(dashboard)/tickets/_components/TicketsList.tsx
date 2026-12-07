@@ -5,11 +5,11 @@ import Link from 'next/link';
 import {
   LifeBuoy,
   Plus,
-  Loader2,
   MessageSquare,
   Clock,
   ArrowRight,
 } from 'lucide-react';
+import { Bone, SkeletonStatus } from '@/components/Skeletons';
 import { useI18n } from '@/i18n/I18nProvider';
 import {
   TicketItem,
@@ -62,10 +62,23 @@ export function TicketsList({
   return (
     <>
         {loading ? (
-          <div className="p-16 flex flex-col items-center justify-center gap-3 border border-[var(--border-subtle)] rounded-[8px] bg-[var(--bg-surface)]">
-            <Loader2 className="w-8 h-8 animate-spin text-[#FF634A]" />
-            <p className="text-xs font-mono text-[var(--text-muted)]">{t('tickets.loadingTickets')}</p>
-          </div>
+          <SkeletonStatus label={t('tickets.loadingTickets')} className="space-y-3">
+            {/* One card per ticket: number, status and subject on the left, last reply on the right. */}
+            {Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className="p-4 sm:p-5 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-2 flex-1">
+                  <div className="flex gap-2.5">
+                    <Bone className="h-3 w-10" />
+                    <Bone className="h-4 w-20 rounded-full" />
+                    <Bone className="h-4 w-16 rounded-full" />
+                  </div>
+                  <Bone className="h-4 w-2/3" />
+                  <Bone className="h-3 w-1/3" />
+                </div>
+                <Bone className="h-3 w-24" />
+              </div>
+            ))}
+          </SkeletonStatus>
         ) : tickets.length === 0 ? (
           <div className="p-12 text-center border border-dashed border-[var(--border-subtle)] rounded-[8px] bg-[var(--bg-surface)] space-y-3">
             <LifeBuoy className="w-10 h-10 mx-auto text-[var(--text-muted)] opacity-70" />

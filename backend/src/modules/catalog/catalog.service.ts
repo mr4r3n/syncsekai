@@ -4,9 +4,11 @@ import { EncryptionService } from '../../common/crypto/encryption.service';
 import { KitsuService } from '../kitsu/kitsu.service';
 import { CoversService } from '../covers/covers.service';
 import { AnimeProvider, SyncStatus } from '@prisma/client';
+import { flagReauthIfRejected } from '../../common/http/tracker-reauth';
 import axios from 'axios';
 import { inferSeasonNumber, clampProgress, ANILIST_GRAPHQL_ENDPOINT, BROWSER_USER_AGENT } from './catalog-utils';
 import { withTrackerPriority } from '../../common/http/tracker-gate';
+import { withCatalogWarnings } from './catalog-warnings';
 
 export interface CatalogAnimeItem {
   id: string | number;
@@ -551,6 +553,7 @@ export class CatalogService {
         });
       } catch (malErr: any) {
         this.logger.error(`Error querying MyAnimeList REST: ${malErr.message}`);
+        await flagReauthIfRejected(this.prisma, userId, AnimeProvider.MAL, malErr);
         if (cached) {
           rawItems = cached.rawItems;
           cached.retryAfter = Date.now() + this.RETRY_AFTER_FAILURE_MS;
@@ -899,7 +902,7 @@ export class CatalogService {
         dropped: droppedCount,
         favorites: await this.prisma.userFavorite.count({ where: { userId } }),
       },
-      items: paginatedItems,
+      items: withCatalogWarnings(paginatedItems, user.titleMappings, user.scrobbleHistory),
       ...(staleSince !== undefined && { staleSince: new Date(staleSince).toISOString() }),
     };
   }

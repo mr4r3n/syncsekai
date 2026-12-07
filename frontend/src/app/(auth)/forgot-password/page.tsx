@@ -147,7 +147,7 @@ export default function ForgotPasswordPage() {
             <button
               type="button"
               onClick={() => setMode('EMAIL')}
-              className={`py-2 px-3 rounded-[4px] transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`py-2 px-2 rounded-[4px] whitespace-nowrap transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 mode === 'EMAIL'
                   ? 'bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] shadow-sm font-bold border border-[var(--border-subtle)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -160,7 +160,7 @@ export default function ForgotPasswordPage() {
             <button
               type="button"
               onClick={() => setMode('BACKUP_CODE')}
-              className={`py-2 px-3 rounded-[4px] transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`py-2 px-2 rounded-[4px] whitespace-nowrap transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 mode === 'BACKUP_CODE'
                   ? 'bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] shadow-sm font-bold border border-[var(--border-subtle)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'

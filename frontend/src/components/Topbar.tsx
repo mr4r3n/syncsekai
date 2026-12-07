@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ThemeToggle } from './ThemeToggle';
 import { LanguageToggle } from './LanguageToggle';
-import { BookOpen, Radio, Menu, Bell, Check, ExternalLink, AlertTriangle, Info, UserPlus, LifeBuoy, X, History, CheckCheck, Loader2 } from 'lucide-react';
+import { BookOpen, Radio, Menu, Bell, Check, ExternalLink, AlertTriangle, Info, UserPlus, LifeBuoy, X, History, CheckCheck } from 'lucide-react';
 import { describeNotification } from '@/lib/notifications';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -15,6 +15,7 @@ import { useToast } from '@/components/ToastProvider';
 import { api } from '@/lib/api';
 import { useNow } from '@/lib/useNow';
 import { onVisibleInterval } from '@/lib/visibleInterval';
+import { Bone, SkeletonStatus } from '@/components/Skeletons';
 
 interface TopbarProps {
   rootLabel?: string;
@@ -178,7 +179,7 @@ export function Topbar({
   };
 
   return (
-    <header className="h-16 border-b border-[var(--glass-border)] px-5 sm:px-8 flex items-center justify-between sticky top-0 z-30 transition-colors backdrop-blur-xl bg-[var(--glass-bg)] shadow-[0_4px_20px_rgba(0,0,0,0.04)]">
+    <header className="app-topbar h-16 border-b border-[var(--glass-border)] px-5 sm:px-8 flex items-center justify-between sticky top-0 z-30 transition-colors backdrop-blur-xl bg-[var(--glass-bg)] shadow-[0_4px_20px_rgba(0,0,0,0.04)]">
       {/* Left: Mobile Toggle & Breadcrumbs */}
       <div className="flex items-center gap-3.5 min-w-0">
         {/* Mobile Hamburger Button */}
@@ -295,10 +296,22 @@ export function Topbar({
               {/* Lista de Notificaciones */}
               <div className="max-h-[380px] overflow-y-auto divide-y divide-[var(--border-subtle)]">
                 {loading ? (
-                  <div className="py-8 flex flex-col items-center justify-center gap-2 text-xs text-[var(--text-muted)]">
-                    <Loader2 className="w-5 h-5 animate-spin text-[var(--color-brand-primary)]" />
-                    <span>{t('topbar.loadingNotifications')}</span>
-                  </div>
+                  <SkeletonStatus label={t('topbar.loadingNotifications')} className="divide-y divide-[var(--border-subtle)]">
+                    {/* Like each notification: icon and title with the time, then the message. */}
+                    {Array.from({ length: 3 }, (_, i) => (
+                      <div key={i} className="p-3.5 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Bone className="w-4 h-4" />
+                            <Bone className="h-3 w-32" />
+                          </div>
+                          <Bone className="h-2.5 w-10" />
+                        </div>
+                        <Bone className="h-2.5 w-full" />
+                        <Bone className="h-2.5 w-2/3" />
+                      </div>
+                    ))}
+                  </SkeletonStatus>
                 ) : notifications.length === 0 ? (
                   <div className="py-10 text-center text-xs text-[var(--text-muted)] space-y-1">
                     <Bell className="w-6 h-6 mx-auto opacity-30 text-amber-400" />

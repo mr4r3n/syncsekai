@@ -66,6 +66,14 @@ model User {
   discordId           String?            @unique
   githubId            String?            @unique
   webhookToken        String             @unique // whk_live_xxxx
+  /// Public stats card (/api/card/<id>.svg) the user switched on; null = off. Random, so it reveals nothing about the account.
+  statsCardId         String?            @unique
+  /// Card background: "anime" (banner of the favorite anime of the month), "custom" (statsCardImage) or "none".
+  statsCardBackground String             @default("anime")
+  /// Background the user uploaded for the card (file in uploads/cards).
+  statsCardImage      String?
+  /// Vertical framing of statsCardImage, 0 (top) to 100 (bottom), set by dragging the Profile banner.
+  statsCardImagePosition Int             @default(50)
   createdAt           DateTime           @default(now())
   updatedAt           DateTime           @updatedAt
 
@@ -83,6 +91,20 @@ model User {
   assignedTickets     Ticket[]           @relation("AdminAssignedTickets")
   ticketMessages      TicketMessage[]
   favorites           UserFavorite[]
+  changelogVotes      ChangelogVote[]
+}
+
+/// Like (1) or dislike (-1) of one changelog change, "<version>#<index>" (backend/src/modules/changelog/changelog.ts).
+model ChangelogVote {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  changeKey String
+  value     Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, changeKey])
+  @@index([changeKey])
 }
 
 model UserFavorite {
@@ -203,6 +225,9 @@ model AnimeConnection {
   encryptedAccessToken String
   encryptedRefreshToken String?
   tokenExpiresAt       DateTime?
+  /// Set when the tracker rejected the token (HTTP 401): the user must link the account again.
+  /// The connections hub counts it for the red dot; linking the account clears it.
+  reauthRequiredAt     DateTime?
   isConnected          Boolean       @default(true)
   lastLatencyMs        Int?
   lastCheckedAt        DateTime?
@@ -225,6 +250,9 @@ model TitleMapping {
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   plexTitle       String
   plexSeason      Int?     @default(1)
+  /// Episodes of the season this mapping covers: episodeStart..episodeEnd (null = to the end).
+  episodeStart    Int      @default(1)
+  episodeEnd      Int?
   anilistMediaId  Int?
   anilistTitle    String?
   malMediaId      Int?
@@ -240,7 +268,7 @@ model TitleMapping {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  @@unique([userId, plexTitle, plexSeason])
+  @@unique([userId, plexTitle, plexSeason, episodeStart])
   @@index([isGlobal, isApproved])
   @@index([plexTitle])
 }

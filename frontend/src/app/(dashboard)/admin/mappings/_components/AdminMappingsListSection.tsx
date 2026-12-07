@@ -68,11 +68,7 @@ export function AdminMappingsListSection({
                     alt={item.anilistTitle || item.plexTitle}
                     onError={(e) => {
                       e.currentTarget.onerror = null;
-                      if (item.anilistMediaId) {
-                        e.currentTarget.src = `https://img.anili.st/media/${item.anilistMediaId}`;
-                      } else {
-                        e.currentTarget.src = 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/default.jpg';
-                      }
+                      e.currentTarget.src = 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/default.jpg';
                     }}
                     className="w-12 h-16 sm:w-12 sm:h-18 rounded-[6px] object-cover border border-[var(--border-subtle)] shadow-sm shrink-0"
                   />

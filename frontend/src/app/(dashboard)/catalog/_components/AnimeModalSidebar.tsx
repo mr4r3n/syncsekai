@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useI18n } from '@/i18n/I18nProvider';
+import { CatalogWarningBadge, pickTitle, useTitleLanguage } from './catalogDisplay';
 import {
   Star,
   ExternalLink,
@@ -35,6 +36,7 @@ export function AnimeModalSidebar({
   favoritesList,
 }: AnimeModalSidebarProps) {
   const { t } = useI18n();
+  const [titleLanguage] = useTitleLanguage();
 
   // Helper to render 5 stars with decimal support (0 to 10)
   const renderFiveStarWidget = (ratingVal: number) => {
@@ -69,6 +71,7 @@ export function AnimeModalSidebar({
                 onMouseLeave={() => setHoverRating(null)}
                 className="absolute inset-y-0 left-0 w-1/2 z-20 focus:outline-none"
                 title={`${halfVal}/10`}
+                aria-label={`${halfVal}/10`}
               />
 
               {/* Mitad Derecha (Click = fullVal) */}
@@ -79,20 +82,19 @@ export function AnimeModalSidebar({
                 onMouseLeave={() => setHoverRating(null)}
                 className="absolute inset-y-0 right-0 w-1/2 z-20 focus:outline-none"
                 title={`${fullVal}/10`}
+                aria-label={`${fullVal}/10`}
               />
 
-              {/* Background Star (Gray / Empty) */}
-              <Star className="w-4 h-4 text-zinc-600 absolute inset-0 m-auto transition-transform group-hover:scale-120" />
-
-              {/* Partially or Fully Filled Star (Amber with Glow) */}
-              {fillPercent > 0 && (
-                <div
-                  className="absolute inset-0 m-auto overflow-hidden pointer-events-none transition-all flex items-center"
-                  style={{ width: `${fillPercent}%` }}
-                >
-                  <Star className="w-4 h-4 fill-amber-400 text-amber-400 drop-shadow-[0_0_6px_rgba(251,191,36,0.7)] shrink-0" />
-                </div>
-              )}
+              {/* Both stars share one star-sized box anchored at its left edge: the fill used to be
+                  centred with m-auto, so a partial fill sat off the grey outline, and only the grey one grew on hover. */}
+              <div className="relative w-4 h-4 pointer-events-none transition-transform group-hover:scale-110">
+                <Star className="absolute inset-0 w-4 h-4 text-zinc-500" aria-hidden="true" />
+                {fillPercent > 0 && (
+                  <div className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${fillPercent}%` }}>
+                    <Star className="w-4 h-4 max-w-none fill-amber-400 text-amber-400" aria-hidden="true" />
+                  </div>
+                )}
+              </div>
             </div>
           );
         })}
@@ -138,7 +140,7 @@ export function AnimeModalSidebar({
             </div>
 
             <h2 className="font-bold text-sm leading-snug text-[var(--text-primary)] font-heading line-clamp-2">
-              {selectedAnime.title}
+              {pickTitle(selectedAnime, titleLanguage)}
             </h2>
 
             {/* Rating and Tracker */}
@@ -229,11 +231,17 @@ export function AnimeModalSidebar({
         {/* Titles and Metadata (Centered) */}
         <div className="space-y-1 text-center">
           <h2 className="font-bold text-base leading-snug text-[var(--text-primary)] font-heading line-clamp-2">
-            {selectedAnime.title}
+            {pickTitle(selectedAnime, titleLanguage)}
           </h2>
-          {selectedAnime.romajiTitle && selectedAnime.romajiTitle !== selectedAnime.title && (
-            <p className="text-[11px] text-[var(--text-muted)] line-clamp-1">{selectedAnime.romajiTitle}</p>
-          )}
+          {(() => {
+            // The other title under it: romaji under the default one, the default one under a chosen language.
+            const shown = pickTitle(selectedAnime, titleLanguage);
+            const other = shown === selectedAnime.title ? selectedAnime.romajiTitle : selectedAnime.title;
+            return other && other !== shown ? (
+              <p className="text-[11px] text-[var(--text-muted)] line-clamp-1">{other}</p>
+            ) : null;
+          })()}
+          <CatalogWarningBadge anime={selectedAnime} t={t} className="mt-1" />
           <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
             {selectedAnime.format && (
               <span className="badge-pill text-[11px]">

@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Scan src/ explicitly: automatic detection skips git-ignored paths, and local worktrees live under the ignored .claude/. */
+@source "../";
 
 @theme {
   --radius: 6px;
@@ -1198,6 +1200,11 @@ input[type="number"] {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-muted);
 }
+/* The page's own scrollbar: thin, only the thumb shows, in the theme's accent colour. */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent-primary) transparent;
+}
 
 /* Hide scrollbar while preserving touch/horizontal scrolling */
 .no-scrollbar::-webkit-scrollbar {
@@ -2171,4 +2178,74 @@ button:active:not([class*="translate"]):not([class*="scale"]):not(:disabled),
   height: 1px;
   background: linear-gradient(to right, transparent, var(--text-muted), transparent);
   opacity: 0.35;
+}
+
+/* ==========================================================================
+   Catalog: the topbar and the sticky filter header are one liquid glass sheet.
+   Two blurred boxes stacked show a seam (each blurs only what is behind it),
+   so the topbar goes clear and the header's glass reaches up behind it.
+   Outside @layer on purpose: it must beat the bg/backdrop utilities.
+   ========================================================================== */
+@media (min-width: 640px) {
+  body:has(.app-topbar-joined) .app-topbar {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-bottom-color: transparent;
+    box-shadow: none;
+  }
+  .app-topbar-joined {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-bottom-color: transparent;
+    box-shadow: none;
+  }
+}
+/* The sheet itself (components/LiquidGlassSheet.tsx): --opacidad 0 = clear, 1 = milky frost.
+   Refraction comes from --lg-filter (Chromium); elsewhere only the blur applies. */
+.liquid-glass-sheet {
+  --opacidad: 0.15;
+  pointer-events: none;
+  /* Tinted with the page's own background so the bars do not read as a second colour. */
+  --sheet-tint: 45%;
+  background: color-mix(in srgb, var(--bg-app) var(--sheet-tint), transparent);
+  -webkit-backdrop-filter: blur(calc(var(--opacidad) * 8px));
+  backdrop-filter: var(--lg-filter,) blur(calc(var(--opacidad) * 8px));
+  /* No edge highlight: Tony asked to drop the white edges. */
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+/* Light theme: dark text needs a stronger veil over bright covers (70 %, chosen live in Chrome). */
+[data-theme="light"] .liquid-glass-sheet {
+  --sheet-tint: 70%;
+}
+
+/* Small frosted pill over images (Profile banner, Statistics cards): blur and saturation of what
+   is behind it, tinted with the page background so text stays readable on any picture. */
+.glass-pill {
+  background: color-mix(in srgb, var(--bg-app) 42%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  backdrop-filter: blur(14px) saturate(170%);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 6px 20px rgb(0 0 0 / 0.25);
+  color: var(--text-primary);
+}
+[data-theme="light"] .glass-pill {
+  background: color-mix(in srgb, var(--bg-app) 68%, transparent);
+  border-color: rgb(0 0 0 / 0.06);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 6px 20px rgb(0 0 0 / 0.12);
+}
+
+/* --------------------------------------------------------------------------
+   NO ZOOM ON FOCUS (phones)
+   iOS zooms the page into any field whose text is under 16px as soon as it is
+   tapped, and leaves it zoomed. 16px on touch screens avoids it without
+   disabling pinch zoom (maximum-scale stays at 5 for accessibility).
+   -------------------------------------------------------------------------- */
+@media (max-width: 767px) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }

@@ -25,7 +25,7 @@ export default function AdminMappingsPage() {
   // One page from the server; `total` (after filters) and `counts` (KPIs, tabs) describe every mapping.
   const [mappings, setMappings] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
-  const [counts, setCounts] = useState<MappingsResult['counts']>({ all: 0, approved: 0, pending: 0, global: 0, user: 0 });
+  const [counts, setCounts] = useState<MappingsResult['counts']>({ all: 0, approved: 0, pending: 0, global: 0, user: 0, auto: 0 });
   const latestRequest = useRef(0);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -278,13 +278,19 @@ export default function AdminMappingsPage() {
         mappingId: editingMappingId || undefined,
         plexTitle: plexTitleInput.trim(),
         plexSeason: Number(plexSeasonInput || 1),
-        anilistMediaId: selectedRemoteAnime.id,
+        // A result found only on Kitsu has no AniList id when Kitsu does not know it: nothing is sent.
+        anilistMediaId: selectedRemoteAnime.id ? Number(selectedRemoteAnime.id) : null,
         anilistTitle: selectedRemoteAnime.title?.romaji || selectedRemoteAnime.title?.english || plexTitleInput,
         // Without real idMal nothing is sent: falling back to AniList id saved a
         // nonexistent MAL ID and each scrobble failed with 404 on MyAnimeList.
         malMediaId: selectedRemoteAnime.idMal ? Number(selectedRemoteAnime.idMal) : undefined,
         malTitle: selectedRemoteAnime.idMal
           ? selectedRemoteAnime.title?.romaji || selectedRemoteAnime.title?.english
+          : undefined,
+        // Only from a Kitsu result, as on the user's own mappings page.
+        kitsuMediaId: selectedRemoteAnime.kitsuId ? Number(selectedRemoteAnime.kitsuId) : undefined,
+        kitsuTitle: selectedRemoteAnime.kitsuId
+          ? selectedRemoteAnime.title?.romaji || selectedRemoteAnime.title?.english || plexTitleInput
           : undefined,
         isGlobal: isGlobalInput,
       });

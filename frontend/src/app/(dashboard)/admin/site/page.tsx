@@ -9,6 +9,7 @@ import { useSidebar } from '@/components/SidebarProvider';
 import { useI18n } from '@/i18n/I18nProvider';
 import { FooterLinksPanel } from '@/components/FooterLinksPanel';
 import { api } from '@/lib/api';
+import { SkeletonCard, SkeletonField, SkeletonStatus } from '@/components/Skeletons';
 
 interface Setting {
   key: string;
@@ -191,9 +192,16 @@ export default function SiteSettingsPage() {
         <p className="text-[11px] font-mono text-[var(--text-muted)]">{t('siteSettings.hint')}</p>
 
         {loading ? (
-          <div className="py-24 flex items-center justify-center">
-            <Loader2 className="w-6 h-6 animate-spin text-[var(--accent-text)]" aria-hidden="true" />
-          </div>
+          <SkeletonStatus className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            {/* One card per group of settings: title and hint, then its fields. */}
+            {Array.from({ length: 4 }, (_, i) => (
+              <SkeletonCard key={i} icon={false} className="p-5 sm:p-6 space-y-5">
+                <SkeletonField />
+                <SkeletonField />
+                <SkeletonField />
+              </SkeletonCard>
+            ))}
+          </SkeletonStatus>
         ) : (
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
             <fieldset disabled={!editing} className="contents">

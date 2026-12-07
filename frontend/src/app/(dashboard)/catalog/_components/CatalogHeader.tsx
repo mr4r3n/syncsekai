@@ -2,6 +2,8 @@
 
 import { useI18n } from '@/i18n/I18nProvider';
 import { CustomSelect } from '@/components/CustomSelect';
+import { TITLE_LANGUAGES, useTitleLanguage, type TitleLanguage } from './catalogDisplay';
+import { LiquidGlassSheet } from '@/components/LiquidGlassSheet';
 import {
   Search,
   X,
@@ -50,6 +52,7 @@ export function CatalogHeader({
   isKitsuActive,
 }: CatalogHeaderProps) {
   const { t } = useI18n();
+  const [titleLanguage, setTitleLanguage] = useTitleLanguage();
 
   const handleTrackerChange = (tracker: 'ANILIST' | 'MAL' | 'KITSU' | 'LOCAL') => {
     setSelectedTracker(tracker);
@@ -112,7 +115,7 @@ export function CatalogHeader({
   };
 
   return (
-    <div className="relative sm:sticky sm:top-16 z-20 w-full px-4 sm:px-6 md:px-8 py-3.5 sm:py-4 border-b border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-xl shadow-sm space-y-3 sm:space-y-4 transition-all">
+    <div className="app-topbar-joined relative sm:sticky sm:top-16 z-20 w-full px-4 sm:px-6 md:px-8 py-3.5 sm:py-4 border-b border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-xl shadow-sm space-y-3 sm:space-y-4 transition-all">
       <div className="w-full space-y-3 sm:space-y-4">
         {/* Title, Profile & Search */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
@@ -175,6 +178,15 @@ export function CatalogHeader({
                 <LayoutGrid className="w-3.5 h-3.5 text-[var(--accent-text)]" aria-hidden="true" />
               )}
             </button>
+
+            {/* Own wrapper: CustomSelect is w-full, which beat a width passed in className and pushed the search off-screen. */}
+            <div className="hidden md:block shrink-0 w-44">
+              <CustomSelect
+                value={titleLanguage}
+                onChange={(v: string) => setTitleLanguage(v as TitleLanguage)}
+                options={TITLE_LANGUAGES.map((l) => ({ value: l, label: t(`catalog.titleLanguage_${l}`) }))}
+              />
+            </div>
 
             {/* Search and refresh on the same line. */}
             <label className="flex-1 min-w-0 sm:flex-initial flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] backdrop-blur-md text-xs sm:min-w-[140px] cursor-text focus-within:border-[var(--border-focus)]">
@@ -353,6 +365,8 @@ export function CatalogHeader({
           );
         })()}
       </div>
+      {/* One glass sheet behind the topbar and this header (sm+): see .app-topbar-joined in globals.css. */}
+      <LiquidGlassSheet className="hidden sm:block absolute inset-x-0 -top-16 bottom-0 -z-10" />
     </div>
   );
 }
